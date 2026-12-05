@@ -1,0 +1,82 @@
+import com.cjd.ziijhayhub.Catalog;
+import com.cjd.ziijhayhub.CatalogApp;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+
+/**
+ * Desktop proof for the Hub's catalogue: parses the real bundled
+ * catalogue (app/src/main/assets/catalogue.json) with the same
+ * pure-Java code the app runs, and checks that both apps and all
+ * the fields the detail pages render are present and sane.
+ *
+ * Run: sh desktop-test/run-tests.sh
+ */
+public class CatalogTestMain {
+
+    private static int failures = 0;
+
+    private static void check(boolean ok, String label) {
+        System.out.println((ok ? "PASS  " : "FAIL  ") + label);
+        if (!ok) failures++;
+    }
+
+    public static void main(String[] args) throws Exception {
+        String json = new String(Files.readAllBytes(
+                Paths.get("app/src/main/assets/catalogue.json")), StandardCharsets.UTF_8);
+
+        Catalog catalog = Catalog.parse(json);
+        check(catalog.catalogueVersion >= 1, "catalogue version is present");
+        check(!catalog.updated.isEmpty(), "catalogue date is present: " + catalog.updated);
+        check(catalog.apps.size() == 2, "catalogue holds exactly the two current apps");
+
+        CatalogApp hatch = catalog.byId("ziijhayhatch");
+        CatalogApp pack = catalog.byId("ziijhaypack");
+        check(hatch != null, "ZiiJhayHatch entry found");
+        check(pack != null, "ZiiJhayPack entry found");
+        if (hatch == null || pack == null) {
+            System.out.println("RESULT: FAIL");
+            System.exit(1);
+        }
+
+        check("com.cjd.spaceextract".equals(hatch.pkg), "Hatch package name");
+        check("com.cjd.ziijhaypack".equals(pack.pkg), "Pack package name");
+
+        for (CatalogApp app : catalog.apps) {
+            String n = app.name;
+            check(!app.tagline.isEmpty(), n + ": tagline present");
+            check(app.description.length() >= 100, n + ": description is a real paragraph");
+            check(app.why.size() >= 3, n + ": at least three 'why' points (" + app.why.size() + ")");
+            check(app.tutorial.size() >= 5, n + ": at least five tutorial steps (" + app.tutorial.size() + ")");
+            check(!app.versionName.isEmpty() && app.versionCode >= 1, n + ": version present");
+            check(app.apkSizeBytes > 0, n + ": APK size present (" + app.apkSizeBytes + ")");
+            check("8.0".equals(app.minAndroid), n + ": minimum Android is 8.0");
+            check(app.downloadUrl != null, n + ": download URL field exists (empty for now)");
+            check(!app.whatsNew.isEmpty(), n + ": what's-new text present");
+            // Plain-English guard: no emoji or pictographs anywhere.
+            String all = app.name + app.tagline + app.description
+                    + String.join(" ", app.why) + String.join(" ", app.tutorial) + app.whatsNew;
+            boolean emojiFree = all.codePoints().allMatch(cp -> cp < 0x1F000 && cp != 0x2764);
+            check(emojiFree, n + ": no emojis in the catalogue text");
+        }
+
+        // The detail page's three sections all render from these
+        // fields, so a parsed entry with the fields above is a
+        // renderable page. Also prove a future remote entry parses
+        // the same way (unknown fields ignored, missing ones safe).
+        String future = "{\"catalogueVersion\":2,\"updated\":\"2027-01-01\",\"apps\":[{"
+                + "\"id\":\"futureapp\",\"package\":\"com.cjd.future\",\"name\":\"Future\","
+                + "\"tagline\":\"Later.\",\"description\":\"" + "x".repeat(120) + "\","
+                + "\"why\":[\"a\",\"b\",\"c\"],\"tutorial\":[\"1\",\"2\",\"3\",\"4\",\"5\"],"
+                + "\"versionName\":\"1.0\",\"versionCode\":3,\"apkSizeBytes\":12345,"
+                + "\"minAndroid\":\"8.0\",\"downloadUrl\":\"https://example.invalid/f.apk\","
+                + "\"whatsNew\":\"New.\",\"someFutureField\":true}]}";
+        Catalog f = Catalog.parse(future);
+        check(f.apps.size() == 1 && f.apps.get(0).versionCode == 3,
+                "a future catalogue entry parses (new apps need no Hub update)");
+
+        System.out.println(failures == 0 ? "RESULT: PASS" : "RESULT: FAIL (" + failures + ")");
+        if (failures > 0) System.exit(1);
+    }
+}

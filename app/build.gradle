@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.cjd.ziijhayhub'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.cjd.ziijhayhub'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+    }
+
+    // ZiiJhayHub has its OWN signing key, different from
+    // ZiiJhayHatch's and ZiiJhayPack's, so the three apps are
+    // fully separate and can be installed side by side. See
+    // signing/keystore-info.txt — that key must be kept; every
+    // future update depends on it.
+    signingConfigs {
+        ziijhayhub {
+            storeFile file('../signing/ziijhayhub.keystore')
+            storePassword 'WnwPankUbLYjIW8iHbJr'
+            keyAlias 'ziijhayhub'
+            keyPassword 'WnwPankUbLYjIW8iHbJr'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.ziijhayhub
+        }
+        release {
+            signingConfig signingConfigs.ziijhayhub
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    // None. The Hub is plain Android framework APIs only —
+    // even the APK file sharing uses its own tiny ContentProvider
+    // (ApkProvider) instead of a library FileProvider.
+}
