@@ -28,11 +28,19 @@ public final class CatalogApp {
     public final String minAndroid;
     public final String downloadUrl;
     public final String whatsNew;
+    /** SHA-256 of the APK file, lowercase hex. Optional: empty
+     *  means "no fingerprint published" and downloads are not
+     *  checked (the behaviour before this field existed). */
+    public final String sha256;
+    /** Picture links for the detail page's screenshot strip.
+     *  Optional: an empty list shows no strip. */
+    public final List<String> screenshots;
 
     private CatalogApp(String id, String pkg, String name, String tagline,
                        String description, List<String> why, List<String> tutorial,
                        String versionName, long versionCode, long apkSizeBytes,
-                       String minAndroid, String downloadUrl, String whatsNew) {
+                       String minAndroid, String downloadUrl, String whatsNew,
+                       String sha256, List<String> screenshots) {
         this.id = id;
         this.pkg = pkg;
         this.name = name;
@@ -46,6 +54,8 @@ public final class CatalogApp {
         this.minAndroid = minAndroid;
         this.downloadUrl = downloadUrl;
         this.whatsNew = whatsNew;
+        this.sha256 = sha256;
+        this.screenshots = screenshots;
     }
 
     static CatalogApp fromMap(Map<?, ?> m) {
@@ -62,7 +72,9 @@ public final class CatalogApp {
                 num(m.get("apkSizeBytes")),
                 str(m.get("minAndroid")),
                 str(m.get("downloadUrl")),
-                str(m.get("whatsNew")));
+                str(m.get("whatsNew")),
+                str(m.get("sha256")),
+                strList(m.get("screenshots")));
     }
 
     private static String str(Object o) {

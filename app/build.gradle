@@ -10,8 +10,8 @@ android {
         applicationId 'com.cjd.ziijhayhub'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '0.1'
+        versionCode 2
+        versionName '0.2'
     }
 
     // ZiiJhayHub has its OWN signing key, different from
@@ -38,6 +38,10 @@ android {
         }
     }
 
+    buildFeatures {
+        aidl true
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -49,7 +53,13 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 dependencies {
-    // None. The Hub is plain Android framework APIs only —
-    // even the APK file sharing uses its own tiny ContentProvider
+    // Shizuku: the one approved third-party dependency in this
+    // app family, for the optional "Install without prompts"
+    // mode (installing through Shizuku's shell process). The
+    // Shizuku app itself is installed by the user, never bundled.
+    // Everything else is plain Android framework APIs — even the
+    // APK file sharing uses its own tiny ContentProvider
     // (ApkProvider) instead of a library FileProvider.
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
 }

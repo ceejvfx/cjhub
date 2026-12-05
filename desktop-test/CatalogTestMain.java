@@ -54,6 +54,12 @@ public class CatalogTestMain {
             check("8.0".equals(app.minAndroid), n + ": minimum Android is 8.0");
             check(app.downloadUrl != null, n + ": download URL field exists (empty for now)");
             check(!app.whatsNew.isEmpty(), n + ": what's-new text present");
+            check(app.sha256 != null, n + ": SHA-256 field exists (empty until published)");
+            check(app.screenshots.size() == 1
+                            && app.screenshots.get(0).equals(
+                            "https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/images/"
+                                    + app.id + ".png"),
+                    n + ": screenshot strip starts with the app's artwork");
             // Plain-English guard: no emoji or pictographs anywhere.
             String all = app.name + app.tagline + app.description
                     + String.join(" ", app.why) + String.join(" ", app.tutorial) + app.whatsNew;
@@ -71,10 +77,16 @@ public class CatalogTestMain {
                 + "\"why\":[\"a\",\"b\",\"c\"],\"tutorial\":[\"1\",\"2\",\"3\",\"4\",\"5\"],"
                 + "\"versionName\":\"1.0\",\"versionCode\":3,\"apkSizeBytes\":12345,"
                 + "\"minAndroid\":\"8.0\",\"downloadUrl\":\"https://example.invalid/f.apk\","
-                + "\"whatsNew\":\"New.\",\"someFutureField\":true}]}";
+                + "\"whatsNew\":\"New.\",\"sha256\":\"" + "a".repeat(64) + "\","
+                + "\"screenshots\":[\"https://example.invalid/a.png\","
+                + "\"https://example.invalid/b.png\"],\"someFutureField\":true}]}";
         Catalog f = Catalog.parse(future);
         check(f.apps.size() == 1 && f.apps.get(0).versionCode == 3,
                 "a future catalogue entry parses (new apps need no Hub update)");
+        check(f.apps.size() == 1 && f.apps.get(0).sha256.length() == 64,
+                "a published SHA-256 fingerprint parses in full");
+        check(f.apps.size() == 1 && f.apps.get(0).screenshots.size() == 2,
+                "a future entry's screenshot list parses");
 
         System.out.println(failures == 0 ? "RESULT: PASS" : "RESULT: FAIL (" + failures + ")");
         if (failures > 0) System.exit(1);

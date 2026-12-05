@@ -1,12 +1,14 @@
 package com.cjd.ziijhayhub;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -20,18 +22,24 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
+
+import rikka.shizuku.Shizuku;
 
 /**
  * ZiiJhay Hub: the front door for all of Carl's apps.
@@ -50,10 +58,23 @@ import java.net.URL;
  * gets an "Update found" card (What's new, Download and install,
  * Skip for now) on the Apps tab and on its own page, unless the
  * user already skipped that exact version.
+ *
+ * Downloads are checked against the catalogue's SHA-256
+ * fingerprint when one is published, and Settings carries an
+ * optional "Install without prompts" mode (root or Shizuku,
+ * PrivAccess) that can install a verified download directly
+ * instead of opening the system installer. It is off by default;
+ * with it off, or its helper not ready, installs work exactly
+ * as described above.
  */
 public class MainActivity extends Activity {
 
     private static final int REQ_PICK_APK = 41;
+    private static final int REQ_SHIZUKU_PERM = 913;
+
+    /** Where "Report a problem" and "Send feedback" both lead. */
+    private static final String ISSUES_URL =
+            "https://github.com/ZiiJhay/ziijhay-apps/issues";
 
     private enum Status {NOT_INSTALLED, INSTALLED, UPDATE}
 
@@ -85,6 +106,15 @@ public class MainActivity extends Activity {
     private TextView dlText;
     private Button dlPrimary;
     private View dlBlock;
+
+    // "Install without prompts" section of Settings (built by
+    // showSettingsPage; null whenever Settings is not on screen).
+    private TextView silentRootStatus;
+    private TextView silentShizukuStatus;
+    private LinearLayout silentShizukuGuide;
+    private LinearLayout silentRootGuide;
+    private TextView silentShizukuNote;
+    private TextView silentRootNote;
 
     // ------------------------------------------------------------------
     // Lifecycle
@@ -119,6 +149,33 @@ public class MainActivity extends Activity {
         scrollMain.getViewTreeObserver().addOnScrollChangedListener(() -> {
             if (mascot != null) mascot.setScrollPaused(scrollMain.getScrollY() > 0);
         });
+
+        // Shizuku's binder can arrive (the user started Shizuku)
+        // or die (Shizuku stopped) while the Hub is open; keep
+        // the Settings statuses honest either way. All of this is
+        // best-effort: on a phone without Shizuku nothing here
+        // may disturb the Hub.
+        try {
+            Shizuku.addBinderReceivedListenerSticky(() -> {
+                new Thread(() -> {
+                    PrivAccess.shizukuStatus(MainActivity.this);
+                    runOnUiThread(MainActivity.this::refreshSilentStatuses);
+                }).start();
+            });
+            Shizuku.addBinderDeadListener(() -> {
+                PrivAccess.invalidate();
+                new Thread(() -> {
+                    PrivAccess.shizukuStatus(MainActivity.this);
+                    runOnUiThread(MainActivity.this::refreshSilentStatuses);
+                }).start();
+            });
+            Shizuku.addRequestPermissionResultListener((requestCode, grantResult) -> {
+                if (requestCode == REQ_SHIZUKU_PERM) {
+                    runOnUiThread(() -> onShizukuPermissionResult(grantResult));
+                }
+            });
+        } catch (Exception ignored) {
+        }
 
         reloadCatalog();
         showAppsPage(false);
@@ -645,6 +702,10 @@ public class MainActivity extends Activity {
         section("About this app");
         bodyCard(app.description);
 
+        if (!app.screenshots.isEmpty()) {
+            buildScreenshotStrip(app);
+        }
+
         if (!app.why.isEmpty()) {
             section("Why you need it");
             LinearLayout whyCard = card();
@@ -719,7 +780,107 @@ public class MainActivity extends Activity {
         }
         addSpaced(details, 8);
 
+        // Feedback for this app.
+        contentRoot.addView(softText(
+                "Found a bug? Tell us what happened so it can be fixed.", 13.5f, 16));
+        Button report = softButton("Report a problem");
+        report.setOnClickListener(v -> openIssues());
+        contentRoot.addView(report, fullWidth(8));
+
         finishPage(animate);
+    }
+
+    // ------------------------------------------------------------------
+    // Screenshots
+    // ------------------------------------------------------------------
+
+    /**
+     * The catalogue's screenshot strip, between the description
+     * and the tutorial. The holder is placed now (so the sections
+     * after it land in the right order), but the header and strip
+     * only appear inside it once the first picture has actually
+     * loaded — a picture that fails simply never appears, and a
+     * fully offline page shows no empty section.
+     */
+    private void buildScreenshotStrip(final CatalogApp app) {
+        final LinearLayout holder = new LinearLayout(this);
+        holder.setOrientation(LinearLayout.VERTICAL);
+        contentRoot.addView(holder, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        final LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setPadding(0, dp(2), 0, dp(2));
+        scroller.addView(strip);
+        final boolean[] headerShown = {false};
+
+        for (final String url : app.screenshots) {
+            Bitmap cached = ImageCache.get(url);
+            if (cached != null) {
+                addShot(holder, scroller, strip, headerShown, cached);
+            } else {
+                ImageCache.load(url, bmp -> {
+                    if (bmp != null) {
+                        addShot(holder, scroller, strip, headerShown, bmp);
+                    }
+                });
+            }
+        }
+    }
+
+    private void addShot(LinearLayout holder, HorizontalScrollView scroller,
+                         LinearLayout strip, boolean[] headerShown, Bitmap bmp) {
+        if (!headerShown[0]) {
+            headerShown[0] = true;
+            TextView t = text("Screenshots", 20, true, R.attr.appInk);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(22);
+            lp.bottomMargin = dp(2);
+            holder.addView(t, lp);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sp.topMargin = dp(8);
+            holder.addView(scroller, sp);
+        }
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(bmp);
+        iv.setAdjustViewBounds(true);
+        iv.setBackgroundResource(R.drawable.shot_bg);
+        iv.setClipToOutline(true);
+        iv.setClickable(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(200));
+        lp.rightMargin = dp(10);
+        iv.setLayoutParams(lp);
+        iv.setOnClickListener(v -> showShotViewer(bmp));
+        strip.addView(iv);
+        UiAnim.pressable(iv);
+    }
+
+    /** One screenshot, large: tap anywhere to close. */
+    private void showShotViewer(Bitmap bmp) {
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(bmp);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setBackgroundColor(0xFF000000);
+        iv.setClickable(true);
+        iv.setOnClickListener(v -> dialog.dismiss());
+        dialog.setContentView(iv);
+        dialog.show();
+    }
+
+    /** Opens the public issues page both feedback buttons point at. */
+    private void openIssues() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ISSUES_URL)));
+        } catch (Exception e) {
+            toast("No browser was found on this phone.");
+        }
     }
 
     private View detailRow(String label, String value) {
@@ -742,6 +903,12 @@ public class MainActivity extends Activity {
         setTabBar(true);
         contentRoot.removeAllViews();
         mascot = null;
+        silentRootStatus = null;
+        silentShizukuStatus = null;
+        silentShizukuGuide = null;
+        silentRootGuide = null;
+        silentShizukuNote = null;
+        silentRootNote = null;
 
         contentRoot.addView(text("Settings", 34, true, R.attr.appInk));
 
@@ -829,6 +996,8 @@ public class MainActivity extends Activity {
         linkCard.addView(linkStatus);
         addSpaced(linkCard, 8);
 
+        buildSilentSection();
+
         section("About");
         LinearLayout about = card();
         about.addView(text("ZiiJhay Hub", 17, true, R.attr.appInk));
@@ -845,12 +1014,393 @@ public class MainActivity extends Activity {
         about.addView(softText("ZiiJhayy", 13, 2));
         addSpaced(about, 8);
 
+        section("Feedback");
+        LinearLayout feedback = card();
+        feedback.addView(text("Found a bug? Tell us what happened so it can be fixed.",
+                14, false, R.attr.appInkSoft));
+        Button sendFeedback = softButton("Send feedback");
+        sendFeedback.setOnClickListener(v -> openIssues());
+        feedback.addView(sendFeedback, fullWidth(10));
+        addSpaced(feedback, 8);
+
         finishPage(animate);
+    }
+
+    // ------------------------------------------------------------------
+    // Settings: Install without prompts (root / Shizuku)
+    // ------------------------------------------------------------------
+
+    /**
+     * The optional silent-install section. The switch is OFF by
+     * default; turning it on reveals the two ways in (root,
+     * Shizuku) with their live status lines and the two guides —
+     * the same setup ZiiJhayPack uses for its game folders,
+     * adapted to installing.
+     */
+    private void buildSilentSection() {
+        section("Install without prompts");
+        LinearLayout silent = card();
+        silent.addView(text("Skip Android's installer screen: with this on, and root "
+                + "or Shizuku set up below, the Hub installs and updates quietly "
+                + "in the background — handy when you update often. Off by default; "
+                + "with it off, every install uses Android's own installer screen, "
+                + "as before.", 14, false, R.attr.appInkSoft));
+
+        LinearLayout trow = new LinearLayout(this);
+        trow.setOrientation(LinearLayout.HORIZONTAL);
+        trow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tlabel = text("Install without prompts", 15.5f, true, R.attr.appInk);
+        trow.addView(tlabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Switch sw = new Switch(this);
+        sw.setChecked(PrivAccess.enabled(this));
+        sw.setOnCheckedChangeListener((button, isChecked) -> {
+            PrivAccess.setEnabled(MainActivity.this, isChecked);
+            showSettingsPage(false);
+        });
+        trow.addView(sw);
+        silent.addView(trow, fullWidth(12));
+
+        if (PrivAccess.enabled(this)) {
+            View line1 = new View(this);
+            line1.setBackgroundColor(attrColor(R.attr.appLine));
+            LinearLayout.LayoutParams l1p = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            l1p.topMargin = dp(14);
+            silent.addView(line1, l1p);
+
+            silent.addView(accessRow("Root",
+                    "For rooted phones (Magisk and similar). The strongest way in.",
+                    true));
+            View line2 = new View(this);
+            line2.setBackgroundColor(attrColor(R.attr.appLine));
+            LinearLayout.LayoutParams l2p = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            silent.addView(line2, l2p);
+            silent.addView(accessRow("Shizuku",
+                    "No root needed. Uses the free Shizuku helper app.",
+                    false));
+
+            Button shizukuGuideBtn = softButton("How to set up Shizuku");
+            shizukuGuideBtn.setOnClickListener(v -> showSilentGuide(true, null));
+            silent.addView(shizukuGuideBtn, fullWidth(12));
+            Button rootGuideBtn = softButton("How root access works");
+            rootGuideBtn.setOnClickListener(v -> showSilentGuide(false, null));
+            silent.addView(rootGuideBtn, fullWidth(8));
+
+            silentShizukuGuide = guideBlock(true);
+            silent.addView(silentShizukuGuide, fullWidth(12));
+            silentRootGuide = guideBlock(false);
+            silent.addView(silentRootGuide, fullWidth(12));
+        }
+        addSpaced(silent, 8);
+        refreshSilentStatuses();
+        kickShizukuRecheck();
+    }
+
+    /** One way-in row: name, one-line description, live status. */
+    private View accessRow(String title, String sub, final boolean root) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setClickable(true);
+        row.setPadding(0, dp(10), 0, dp(10));
+        row.addView(text(title, 16, false, R.attr.appInk));
+        row.addView(softText(sub, 13, 2));
+        TextView status = text("", 13, false, R.attr.appAccent);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sp.topMargin = dp(2);
+        row.addView(status, sp);
+        if (root) {
+            silentRootStatus = status;
+            row.setOnClickListener(v -> onPickRootSilent());
+        } else {
+            silentShizukuStatus = status;
+            row.setOnClickListener(v -> onPickShizukuSilent());
+        }
+        return row;
+    }
+
+    /** Paints the two status lines from the remembered checks —
+     *  memory reads only, safe anywhere. */
+    private void refreshSilentStatuses() {
+        if (silentRootStatus == null || silentShizukuStatus == null) return;
+        String mode = PrivAccess.mode(this);
+
+        Boolean root = PrivAccess.rootKnown(this);
+        String rootText = root == null ? "Not checked yet — tap to check"
+                : root ? "Available" : "Not found on this phone";
+        if (PrivAccess.MODE_ROOT.equals(mode)) rootText += " · In use";
+        silentRootStatus.setText(rootText);
+
+        PrivAccess.ShizukuStatus s = PrivAccess.shizukuStatusCached();
+        String shizukuText;
+        if (s == null) {
+            shizukuText = "Checking…";
+        } else {
+            switch (s) {
+                case READY: shizukuText = "Ready"; break;
+                case NEEDS_PERMISSION: shizukuText = "Tap, then Allow, to use it"; break;
+                case NOT_RUNNING: shizukuText = "Needs setup — installed but not started"; break;
+                default: shizukuText = "Not installed"; break;
+            }
+            if (PrivAccess.MODE_SHIZUKU.equals(mode)) shizukuText += " · In use";
+        }
+        silentShizukuStatus.setText(shizukuText);
+    }
+
+    /** Recomputes the Shizuku truth behind the scenes (it talks
+     *  to the binder), then repaints the status lines. */
+    private void kickShizukuRecheck() {
+        new Thread(() -> {
+            PrivAccess.shizukuStatus(MainActivity.this);
+            runOnUiThread(MainActivity.this::refreshSilentStatuses);
+        }).start();
+    }
+
+    private void onPickRootSilent() {
+        toast("Checking root… if your root app asks, tap Allow.");
+        new Thread(() -> {
+            boolean ok = PrivAccess.detectRoot(MainActivity.this);
+            runOnUiThread(() -> {
+                refreshSilentStatuses();
+                if (ok) {
+                    PrivAccess.setMode(MainActivity.this, PrivAccess.MODE_ROOT);
+                    refreshSilentStatuses();
+                    toast("Root is ready — installs can now skip the installer screen.");
+                } else {
+                    showSilentGuide(false, "Root was not found on this phone. If it is "
+                            + "rooted, open your root app and make sure ZiiJhay Hub "
+                            + "is not blocked, then try again. Or use Shizuku — it "
+                            + "needs no root.");
+                }
+            });
+        }).start();
+    }
+
+    private void onPickShizukuSilent() {
+        new Thread(() -> {
+            final PrivAccess.ShizukuStatus status = PrivAccess.shizukuStatus(MainActivity.this);
+            runOnUiThread(() -> {
+                refreshSilentStatuses();
+                switch (status) {
+                    case READY:
+                        PrivAccess.setMode(MainActivity.this, PrivAccess.MODE_SHIZUKU);
+                        refreshSilentStatuses();
+                        toast("Shizuku is ready — installs can now skip the installer screen.");
+                        break;
+                    case NEEDS_PERMISSION:
+                        try {
+                            Shizuku.requestPermission(REQ_SHIZUKU_PERM);
+                        } catch (Exception e) {
+                            showSilentGuide(true, "Shizuku did not answer. Open the Shizuku app, "
+                                    + "check it is running, then try again.");
+                        }
+                        break;
+                    case NOT_RUNNING:
+                        showSilentGuide(true, "Shizuku is installed, but it is not started yet. "
+                                + "Follow these steps to start it.");
+                        break;
+                    default:
+                        showSilentGuide(true, "Shizuku is not installed yet. Step 1 shows how "
+                                + "to get it — it is free.");
+                        break;
+                }
+            });
+        }).start();
+    }
+
+    private void onShizukuPermissionResult(int grantResult) {
+        refreshSilentStatuses();
+        if (grantResult == PackageManager.PERMISSION_GRANTED) {
+            PrivAccess.setMode(this, PrivAccess.MODE_SHIZUKU);
+            refreshSilentStatuses();
+            toast("Shizuku is ready — installs can now skip the installer screen.");
+        } else {
+            toast("Shizuku permission was not given, so that way stays closed.");
+        }
+    }
+
+    /** One guide (Shizuku setup, or how root works), hidden until
+     *  asked for. The note line carries the "why you are here"
+     *  message when the guide was opened by a failed pick. */
+    private LinearLayout guideBlock(final boolean shizuku) {
+        LinearLayout g = new LinearLayout(this);
+        g.setOrientation(LinearLayout.VERTICAL);
+        g.setVisibility(View.GONE);
+
+        TextView note = text("", 14, false, R.attr.appWarnInk);
+        note.setBackgroundResource(R.drawable.warn_bg);
+        note.setPadding(dp(12), dp(10), dp(12), dp(10));
+        note.setVisibility(View.GONE);
+        g.addView(note);
+        if (shizuku) silentShizukuNote = note; else silentRootNote = note;
+
+        g.addView(text(shizuku ? "Set up Shizuku" : "Root access",
+                17, true, R.attr.appInk), fullWidth(10));
+        g.addView(text(shizuku
+                        ? "Shizuku is a free helper app. While it is running, it lets "
+                        + "ZiiJhay Hub install apps without the installer screen — "
+                        + "no root needed. You only need to start it again after the "
+                        + "phone restarts."
+                        : "If this phone is rooted — for example with Magisk — "
+                        + "ZiiJhay Hub can install apps directly, with no installer "
+                        + "screen. Nothing else on your phone is changed.",
+                14, false, R.attr.appInkSoft), fullWidth(4));
+
+        String[] steps = shizuku ? new String[]{
+                "Install the Shizuku app. Tap \u201COpen Shizuku\u201D below — if you do "
+                        + "not have it yet, that opens its Play Store page.",
+                "Turn on Developer options: open Settings, tap \u201CAbout phone\u201D, "
+                        + "then tap \u201CBuild number\u201D 7 times.",
+                "In Settings, open \u201CDeveloper options\u201D and turn on "
+                        + "\u201CWireless debugging\u201D.",
+                "Open Shizuku and tap \u201CStart via Wireless debugging\u201D, then "
+                        + "tap \u201CPairing\u201D.",
+                "Go to \u201CWireless debugging\u201D, tap \u201CPair device with pairing "
+                        + "code\u201D, and type the code you see into Shizuku's pairing "
+                        + "notification.",
+                "Back in Shizuku, tap \u201CStart\u201D. When it says Shizuku is "
+                        + "running, come back here, tap \u201CShizuku\u201D above, and "
+                        + "tap \u201CAllow\u201D."
+        } : new String[]{
+                "Tap \u201CRoot\u201D above.",
+                "Your root app will ask if ZiiJhay Hub may use root. On Magisk, the "
+                        + "question pops up by itself.",
+                "Tap \u201CAllow\u201D (or \u201CGrant\u201D). If you do not want to be "
+                        + "asked every time, choose the option that remembers your answer.",
+                "That is all — installs and updates from the Hub now skip the "
+                        + "installer screen."
+        };
+        g.addView(stepsBlock(steps), fullWidth(12));
+
+        if (shizuku) {
+            Button open = softButton("Open Shizuku");
+            open.setOnClickListener(v -> openShizukuApp());
+            g.addView(open, fullWidth(12));
+        } else {
+            g.addView(softText("No root on this phone? Shizuku does the same job "
+                    + "without root.", 13.5f, 12));
+            Button tryRoot = softButton("Try root now");
+            tryRoot.setOnClickListener(v -> {
+                hideSilentGuides();
+                onPickRootSilent();
+            });
+            g.addView(tryRoot, fullWidth(10));
+            Button seeShizuku = softButton("See the Shizuku guide instead");
+            seeShizuku.setOnClickListener(v -> showSilentGuide(true, null));
+            g.addView(seeShizuku, fullWidth(8));
+        }
+        Button back = softButton("Back");
+        back.setOnClickListener(v -> hideSilentGuides());
+        g.addView(back, fullWidth(8));
+        return g;
+    }
+
+    /** Numbered steps in the same style as the detail page's tutorial. */
+    private View stepsBlock(String[] steps) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < steps.length; i++) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            TextView num = new TextView(this);
+            num.setText(String.valueOf(i + 1));
+            num.setTextSize(13);
+            num.setTypeface(Typeface.DEFAULT_BOLD);
+            num.setTextColor(attrColor(R.attr.appAccentInk));
+            num.setGravity(Gravity.CENTER);
+            num.setBackgroundResource(R.drawable.step_circle);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(dp(24), dp(24));
+            np.topMargin = dp(1);
+            line.addView(num, np);
+            TextView t = text(steps[i], 14.5f, false, R.attr.appInk);
+            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp2.leftMargin = dp(10);
+            line.addView(t, lp2);
+            if (i > 0) {
+                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                llp.topMargin = dp(10);
+                line.setLayoutParams(llp);
+            }
+            box.addView(line);
+        }
+        return box;
+    }
+
+    private void showSilentGuide(boolean shizuku, String note) {
+        LinearLayout guide = shizuku ? silentShizukuGuide : silentRootGuide;
+        LinearLayout other = shizuku ? silentRootGuide : silentShizukuGuide;
+        TextView noteView = shizuku ? silentShizukuNote : silentRootNote;
+        if (other != null) other.setVisibility(View.GONE);
+        if (guide == null) return;
+        if (noteView != null) {
+            if (note != null && !note.isEmpty()) {
+                noteView.setText(note);
+                noteView.setVisibility(View.VISIBLE);
+            } else {
+                noteView.setVisibility(View.GONE);
+            }
+        }
+        guide.setVisibility(View.VISIBLE);
+        UiAnim.fadeIn(guide);
+    }
+
+    private void hideSilentGuides() {
+        if (silentShizukuGuide != null) silentShizukuGuide.setVisibility(View.GONE);
+        if (silentRootGuide != null) silentRootGuide.setVisibility(View.GONE);
+        refreshSilentStatuses();
+    }
+
+    private void openShizukuApp() {
+        Intent launch = getPackageManager()
+                .getLaunchIntentForPackage(PrivAccess.SHIZUKU_PACKAGE);
+        if (launch != null) {
+            startActivity(launch);
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("market://details?id=" + PrivAccess.SHIZUKU_PACKAGE)));
+            return;
+        } catch (Exception ignored) {
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                    "https://play.google.com/store/apps/details?id="
+                            + PrivAccess.SHIZUKU_PACKAGE)));
+        } catch (Exception ignored) {
+            toast("Search the Play Store for \u201CShizuku\u201D to install it.");
+        }
     }
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.1";
+        return info != null ? info.versionName : "0.2";
+    }
+
+    /** The SHA-256 fingerprint of a file, lowercase hex — the
+     *  same fingerprint the catalogue publishes per app. Null
+     *  when the file cannot be read. Runs on the download thread. */
+    private static String sha256Hex(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[32768];
+            int n;
+            while ((n = in.read(buf)) != -1) md.update(buf, 0, n);
+            byte[] digest = md.digest();
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -948,19 +1498,76 @@ public class MainActivity extends Activity {
             } finally {
                 if (conn != null) conn.disconnect();
             }
+            // Safety check: when the catalogue publishes a SHA-256
+            // fingerprint for this app, the downloaded file must
+            // match it before anything installs it. A mismatch (or
+            // a file that cannot be read) deletes the download and
+            // stops here — nothing is installed from it.
+            boolean checkPassed = true;
+            if (ok && app.sha256 != null && !app.sha256.trim().isEmpty()) {
+                runOnUiThread(() -> {
+                    if (dlText != null) dlText.setText("Checking the downloaded file…");
+                });
+                String actual = sha256Hex(target);
+                if (actual == null || !actual.equalsIgnoreCase(app.sha256.trim())) {
+                    target.delete();
+                    checkPassed = false;
+                }
+            }
+
+            // Install without prompts: when the mode is on and its
+            // helper is known ready, the verified file streams to
+            // the helper and installs directly. Any failure falls
+            // back to the normal installer, with the reason said
+            // out loud — the user is never left stuck.
+            boolean silentDone = false;
+            String silentWhy = null;
+            String silentMode = (ok && checkPassed)
+                    ? PrivAccess.readyMode(MainActivity.this) : null;
+            if (silentMode != null) {
+                runOnUiThread(() -> {
+                    if (dlText != null) dlText.setText("Installing…");
+                });
+                try (InputStream in = new FileInputStream(target)) {
+                    PrivAccess.backendFor(MainActivity.this, silentMode)
+                            .install(in, app.id + ".apk");
+                    silentDone = true;
+                } catch (Exception e) {
+                    silentWhy = e.getMessage() != null ? e.getMessage()
+                            : "The helper could not be reached.";
+                    PrivAccess.invalidate();
+                }
+            }
+
             final boolean success = ok;
             final String reason = failReason;
+            final boolean passed = checkPassed;
+            final boolean silentOk = silentDone;
+            final String silentFail = silentWhy;
             runOnUiThread(() -> {
                 downloading = false;
                 downloadingId = null;
                 if (detailApp != null && detailApp.id.equals(app.id)) {
                     showDetailPage(app, false);
                 }
-                if (success) {
-                    launchInstaller(ApkProvider.uriFor(MainActivity.this, target));
-                } else if (reason != null) {
-                    toast(reason);
+                if (!success) {
+                    if (reason != null) toast(reason);
+                    return;
                 }
+                if (!passed) {
+                    toast("The downloaded file did not pass its safety check, "
+                            + "so it was not installed. Please try again.");
+                    return;
+                }
+                if (silentOk) {
+                    toast(app.name + " is installed and ready.");
+                    return;
+                }
+                if (silentFail != null) {
+                    toast("Installing without prompts did not work: " + silentFail
+                            + " The normal installer opens instead.");
+                }
+                launchInstaller(ApkProvider.uriFor(MainActivity.this, target));
             });
         }, "hub-download").start();
     }
