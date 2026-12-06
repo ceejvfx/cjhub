@@ -35,12 +35,17 @@ public final class CatalogApp {
     /** Picture links for the detail page's screenshot strip.
      *  Optional: an empty list shows no strip. */
     public final List<String> screenshots;
+    /** Direct link to the app's ad video (an MP4), played by
+     *  streaming it inside the detail page. Optional: empty
+     *  (or missing, as in every catalogue written before this
+     *  field existed) means the page shows no video block. */
+    public final String video;
 
     private CatalogApp(String id, String pkg, String name, String tagline,
                        String description, List<String> why, List<String> tutorial,
                        String versionName, long versionCode, long apkSizeBytes,
                        String minAndroid, String downloadUrl, String whatsNew,
-                       String sha256, List<String> screenshots) {
+                       String sha256, List<String> screenshots, String video) {
         this.id = id;
         this.pkg = pkg;
         this.name = name;
@@ -56,6 +61,7 @@ public final class CatalogApp {
         this.whatsNew = whatsNew;
         this.sha256 = sha256;
         this.screenshots = screenshots;
+        this.video = video;
     }
 
     static CatalogApp fromMap(Map<?, ?> m) {
@@ -74,7 +80,8 @@ public final class CatalogApp {
                 str(m.get("downloadUrl")),
                 str(m.get("whatsNew")),
                 str(m.get("sha256")),
-                strList(m.get("screenshots")));
+                strList(m.get("screenshots")),
+                str(m.get("video")));
     }
 
     private static String str(Object o) {

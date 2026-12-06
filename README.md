@@ -7,12 +7,17 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.5
+- Version: 0.6
+- v0.6: detail pages can play an app's **ad video** — when a
+  catalogue entry carries a `video` link, a small player above
+  the screenshots streams it in place (see "What the Hub
+  does"). Nothing is bundled; the player is the framework's
+  own VideoView.
 - v0.5: adds the built-in K-Task ZJ icon, so the `ktaskzj`
   catalogue entry shows Bo in his nightcap instead of the
   generic tile.
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 154,398 bytes (about 151 KB)** — one bundled font
+- **APK size: 158,708 bytes (about 155 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). **One library**: the Shizuku API,
@@ -59,6 +64,7 @@ Each entry in `apps`:
 | `whatsNew` | One or two sentences for the "What's new" section. |
 | `sha256` | **Optional.** The APK file's SHA-256 fingerprint, lowercase hex. When present, a download is only installed if the downloaded file's fingerprint matches (see "Download safety check"). Empty or missing means no check — the behaviour before this field existed. The live catalogue carries these; the bundled copy leaves them empty. |
 | `screenshots` | **Optional.** A list of picture links for the detail page's screenshot strip. Pictures load lazily; one that fails to load simply never appears. The bundled copy starts each app with its icon artwork from the published repository; real phone screenshots can replace them through the live catalogue alone. The pictures are full phone captures, so the Hub crops the status bar off the top at display time (see "What the Hub does"). |
+| `video` | **Optional.** A direct link to the app's ad video (an MP4). When present, the detail page shows a small player above the screenshots (see "What the Hub does"). The video is **streamed**, never bundled into the Hub and never downloaded to keep. Empty or missing — as in every catalogue written before this field existed, including older cached copies on phones — means the page simply has no video block. |
 
 Entries may carry extra fields in the future; the Hub ignores
 ones it does not know, and missing fields fall back to safe
@@ -231,12 +237,31 @@ backend interface carries only the one job: install.
   line, the main button (**Install** / **Open** / **Update**),
   **Install from a file** (pick an APK already on the phone —
   this is how the prototype is tested while download links are
-  still empty), then **About this app**, a **Screenshots**
+  still empty), then **About this app**, the **ad video** when
+  the entry carries one (below), a **Screenshots**
   strip when the catalogue carries pictures (swipe sideways,
   tap one to see it full-screen), **Why you need it**,
   **How to use it** (the tutorial as numbered steps),
   **What's new**, **Details** (version, download size,
   oldest Android), and a **Report a problem** button.
+- **Ad video** — when a catalogue entry carries a `video`
+  link, the detail page shows a dark, rounded player card in
+  the ads' own 9:16 shape, above the screenshots. At rest it
+  is a poster: the app's icon, a drawn play badge, and the
+  line **"Watch the ad — 23 seconds"**. Tapping it streams
+  the video in place (the framework's `VideoView` with its
+  media controller — tap the playing video to bring the
+  controls up and pause or resume), with a spinner while it
+  buffers. A stream that fails leaves one plain line —
+  *"Video could not load — check your connection"* — and
+  tapping that line tries again. When the video ends, the
+  poster comes back, ready to watch again. Leaving the page,
+  switching tabs, or leaving the Hub stops and releases the
+  player. An entry without a video shows no block at all, and
+  the page is exactly as before. The Hub's own page follows
+  the same rule — its live-catalogue entry carries a video
+  too. No video file is ever bundled into the Hub, which is
+  why the APK stays small.
 - **Screenshot cropping** — the catalogue's screenshots are
   full phone captures, so each carries the phone's status bar
   (clock, signal and battery icons) in its top strip. The Hub
@@ -278,7 +303,9 @@ backend interface carries only the one job: install.
 
 ## Permissions, honestly
 
-- `INTERNET` — for the list link, app downloads, and the
+- `INTERNET` — for the list link, app downloads, the ad
+  videos streamed on detail pages (only when you tap one),
+  and the
   update checks: the quiet automatic ones (the list fetch on
   every open and after a long background stay, the Apps-tab
   re-check at most once every 6 hours — all only right after
@@ -335,20 +362,28 @@ the app's published artwork, and a made-up future entry's full
 and that a catalogue entry for the Hub itself (the live list
 carries one) parses and is found by its package name — the
 lookup the manual check's Hub-self test relies on — while the
-bundled list correctly has none. It also proves the NEW-badge
+bundled list correctly has none. It also proves the ad-video
+field (`video`): a future entry's video link parses in full,
+an entry whose video field is present but empty parses as
+empty, and the bundled entries — written before the field
+existed — parse as empty too, so older catalogues keep
+working. It also proves the NEW-badge
 logic (`SeenApps`): the first run seeds the seen set and badges
 nothing; a later list badges exactly the newly added app, which
 joins the seen set; reconciling the same list twice changes
 nothing; a cleared badge never comes back; and a badge for an
 app that left the list is dropped while the seen set remembers
-it. All 44 checks PASS.
+it. All 48 checks PASS.
 
 Not covered by the desktop proof, by design: the on-phone
 install flows (the system installer, the unknown-apps
 permission, and the root/Shizuku helpers — the Shizuku helper
 starting a `pm install` from its service process is a
 phone-test item), the screenshot strip's rendering and
-status-bar crop, the manual check's on-screen reporting, the
+status-bar crop, the ad video's actual streaming and playback
+(the player card's 9:16 sizing, the controller, the failure
+line, and the player releasing when the page is left are all
+phone-test items), the manual check's on-screen reporting, the
 fresh-list fetch's timing on a real phone, the NEW badge's
 rendering, and
 the actual page rendering — those are phone-test items, same

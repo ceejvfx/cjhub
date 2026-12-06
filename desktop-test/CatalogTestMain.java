@@ -60,6 +60,8 @@ public class CatalogTestMain {
             check(app.downloadUrl != null, n + ": download URL field exists (empty for now)");
             check(!app.whatsNew.isEmpty(), n + ": what's-new text present");
             check(app.sha256 != null, n + ": SHA-256 field exists (empty until published)");
+            check(app.video.isEmpty(),
+                    n + ": no ad video in the bundled list (field absent parses as empty)");
             check(app.screenshots.size() == 1
                             && app.screenshots.get(0).equals(
                             "https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/images/"
@@ -84,7 +86,9 @@ public class CatalogTestMain {
                 + "\"minAndroid\":\"8.0\",\"downloadUrl\":\"https://example.invalid/f.apk\","
                 + "\"whatsNew\":\"New.\",\"sha256\":\"" + "a".repeat(64) + "\","
                 + "\"screenshots\":[\"https://example.invalid/a.png\","
-                + "\"https://example.invalid/b.png\"],\"someFutureField\":true}]}";
+                + "\"https://example.invalid/b.png\"],"
+                + "\"video\":\"https://example.invalid/ad.mp4\","
+                + "\"someFutureField\":true}]}";
         Catalog f = Catalog.parse(future);
         check(f.apps.size() == 1 && f.apps.get(0).versionCode == 3,
                 "a future catalogue entry parses (new apps need no Hub update)");
@@ -92,6 +96,9 @@ public class CatalogTestMain {
                 "a published SHA-256 fingerprint parses in full");
         check(f.apps.size() == 1 && f.apps.get(0).screenshots.size() == 2,
                 "a future entry's screenshot list parses");
+        check(f.apps.size() == 1
+                        && "https://example.invalid/ad.mp4".equals(f.apps.get(0).video),
+                "a future entry's ad-video link parses in full");
 
         // The manual "Check for updates" also weighs the Hub
         // itself: it finds the catalogue entry whose package is
@@ -102,7 +109,8 @@ public class CatalogTestMain {
         // absent rather than crashing.
         String withHub = "{\"catalogueVersion\":3,\"updated\":\"2026-12-05\",\"apps\":[{"
                 + "\"id\":\"ziijhayhub\",\"package\":\"com.cjd.ziijhayhub\","
-                + "\"name\":\"ZiiJhay Hub\",\"versionName\":\"0.3\",\"versionCode\":3}]}";
+                + "\"name\":\"ZiiJhay Hub\",\"versionName\":\"0.3\",\"versionCode\":3,"
+                + "\"video\":\"\"}]}";
         Catalog hc = Catalog.parse(withHub);
         CatalogApp self = null;
         for (CatalogApp a : hc.apps) {
@@ -110,6 +118,8 @@ public class CatalogTestMain {
         }
         check(self != null && self.versionCode == 3,
                 "a catalogue entry for the Hub itself parses and is found by package");
+        check(self != null && self.video.isEmpty(),
+                "an entry whose video field is present but empty shows no video");
         boolean bundledHasSelf = false;
         for (CatalogApp a : catalog.apps) {
             if ("com.cjd.ziijhayhub".equals(a.pkg)) bundledHasSelf = true;

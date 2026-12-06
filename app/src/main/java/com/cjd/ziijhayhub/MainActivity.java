@@ -11,6 +11,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Matrix;
 import android.graphics.Typeface;
+import android.media.MediaPlayer;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -19,19 +20,23 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.MediaController;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.VideoView;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -79,6 +84,12 @@ import rikka.shizuku.Shizuku;
  * instead of opening the system installer. It is off by default;
  * with it off, or its helper not ready, installs work exactly
  * as described above.
+ *
+ * A detail page whose catalogue entry carries a video link
+ * shows a small ad player above its screenshots: tap the
+ * poster and the ad streams in place. Nothing is bundled —
+ * the player is the framework's VideoView, and leaving the
+ * page releases it.
  */
 public class MainActivity extends Activity {
 
@@ -129,6 +140,13 @@ public class MainActivity extends Activity {
     private Button updateCheckButton;
 
     private HubMascotView mascot;
+
+    // Ad-video player on the detail page (built by
+    // buildVideoBlock; null whenever no detail page with a
+    // video is on screen). The video is only ever streamed —
+    // nothing is bundled into the APK.
+    private VideoView adVideo;
+    private MediaController adController;
 
     // Download state (one download at a time).
     private volatile boolean downloading;
@@ -242,6 +260,14 @@ public class MainActivity extends Activity {
             wentBackgroundAtMs = 0;
             fetchFreshListSilently();
         }
+    }
+
+    @Override
+    protected void onPause() {
+        // Leaving the Hub (installer, another app, home) stops
+        // and releases any ad video that was playing.
+        releaseAdPlayer();
+        super.onPause();
     }
 
     @Override
@@ -611,6 +637,7 @@ public class MainActivity extends Activity {
 
     private void showAppsPage(boolean animate) {
         detailApp = null;
+        releaseAdPlayer();
         setTabBar(false);
         contentRoot.removeAllViews();
         mascot = null;
@@ -797,6 +824,7 @@ public class MainActivity extends Activity {
     private void showDetailPage(final CatalogApp app, boolean animate) {
         detailApp = app;
         onSettings = false;
+        releaseAdPlayer();
         setTabBar(false);
         contentRoot.removeAllViews();
         mascot = null;
@@ -955,6 +983,10 @@ public class MainActivity extends Activity {
         section("About this app");
         bodyCard(app.description);
 
+        if (!app.video.isEmpty()) {
+            buildVideoBlock(app);
+        }
+
         if (!app.screenshots.isEmpty()) {
             buildScreenshotStrip(app);
         }
@@ -1041,6 +1073,182 @@ public class MainActivity extends Activity {
         contentRoot.addView(report, fullWidth(8));
 
         finishPage(animate);
+    }
+
+    // ------------------------------------------------------------------
+    // Ad video
+    // ------------------------------------------------------------------
+
+    /**
+     * The ad-video block on a detail page, between "About this
+     * app" and the screenshots: a dark, rounded card with a
+     * 9:16 frame — the shape the ads are made in. Until tapped
+     * it is a poster (the app's icon, a drawn play badge, and
+     * the line "Watch the ad — 23 seconds"); tapping streams
+     * the entry's video in place, with the framework's media
+     * controller for pause and resume. The video is never
+     * downloaded to keep and never bundled — it streams from
+     * the catalogue's link, so the Hub stays tiny. A stream
+     * that fails trades the poster for one plain line. Leaving
+     * the page (or the Hub) releases the player — see
+     * releaseAdPlayer().
+     */
+    private void buildVideoBlock(final CatalogApp app) {
+        final FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundResource(R.drawable.video_bg);
+        frame.setClipToOutline(true);
+        frame.setElevation(dp(2));
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fp.topMargin = dp(14);
+        contentRoot.addView(frame, fp);
+        // 9:16 once the card's real width is known (the same
+        // first-layout pattern as the screenshot viewer).
+        frame.getViewTreeObserver().addOnGlobalLayoutListener(
+                new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override
+                    public void onGlobalLayout() {
+                        int w = frame.getWidth();
+                        if (w <= 0) return;
+                        frame.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        ViewGroup.LayoutParams lp = frame.getLayoutParams();
+                        lp.height = Math.round(w * 16f / 9f);
+                        frame.setLayoutParams(lp);
+                    }
+                });
+
+        final VideoView video = new VideoView(this);
+        video.setVisibility(View.INVISIBLE);
+        frame.addView(video, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        adVideo = video;
+
+        final ProgressBar spinner = new ProgressBar(this);
+        spinner.setIndeterminate(true);
+        spinner.setVisibility(View.GONE);
+        FrameLayout.LayoutParams spp = new FrameLayout.LayoutParams(dp(42), dp(42));
+        spp.gravity = Gravity.CENTER;
+        frame.addView(spinner, spp);
+
+        // The poster.
+        final LinearLayout poster = new LinearLayout(this);
+        poster.setOrientation(LinearLayout.VERTICAL);
+        poster.setGravity(Gravity.CENTER);
+        poster.setClickable(true);
+        frame.addView(poster, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconFor(app));
+        poster.addView(icon, new LinearLayout.LayoutParams(dp(84), dp(84)));
+
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackgroundResource(R.drawable.play_badge);
+        ImageView tri = new ImageView(this);
+        tri.setImageResource(R.drawable.ic_play);
+        FrameLayout.LayoutParams trp = new FrameLayout.LayoutParams(dp(26), dp(26));
+        trp.gravity = Gravity.CENTER;
+        trp.leftMargin = dp(3); // the triangle's weight sits left; nudge it centred
+        badge.addView(tri, trp);
+        LinearLayout.LayoutParams bap = new LinearLayout.LayoutParams(dp(58), dp(58));
+        bap.topMargin = dp(18);
+        bap.gravity = Gravity.CENTER_HORIZONTAL;
+        poster.addView(badge, bap);
+
+        TextView invite = new TextView(this);
+        invite.setText("Watch the ad — 23 seconds");
+        invite.setTextSize(15);
+        invite.setTypeface(Typeface.DEFAULT_BOLD);
+        invite.setTextColor(0xFFFFFFFF);
+        invite.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams ivp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ivp.topMargin = dp(14);
+        poster.addView(invite, ivp);
+
+        // The one plain line a failed stream leaves behind.
+        final TextView failed = new TextView(this);
+        failed.setText("Video could not load — check your connection");
+        failed.setTextSize(14);
+        failed.setTextColor(0xFFFFFFFF);
+        failed.setGravity(Gravity.CENTER);
+        failed.setPadding(dp(24), 0, dp(24), 0);
+        failed.setVisibility(View.GONE);
+        failed.setClickable(true);
+        frame.addView(failed, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
+
+        final Runnable startPlayback = () -> {
+            poster.setVisibility(View.GONE);
+            failed.setVisibility(View.GONE);
+            spinner.setVisibility(View.VISIBLE);
+            video.setVisibility(View.VISIBLE);
+            MediaController controller = new MediaController(MainActivity.this);
+            controller.setAnchorView(video);
+            controller.setMediaPlayer(video);
+            video.setMediaController(controller);
+            adController = controller;
+            // (Re-)setting the address also resets a player left
+            // in its error state by a failed attempt, so a retry
+            // from the failure line starts clean.
+            video.setVideoURI(Uri.parse(app.video));
+            video.requestFocus();
+            video.start();
+        };
+        poster.setOnClickListener(v -> startPlayback.run());
+        failed.setOnClickListener(v -> startPlayback.run());
+
+        video.setOnPreparedListener(mp -> {
+            spinner.setVisibility(View.GONE);
+            if (adController != null) adController.show(3500);
+        });
+        video.setOnInfoListener((mp, what, extra) -> {
+            if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
+                spinner.setVisibility(View.VISIBLE);
+            } else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) {
+                spinner.setVisibility(View.GONE);
+            }
+            return false;
+        });
+        video.setOnErrorListener((mp, what, extra) -> {
+            spinner.setVisibility(View.GONE);
+            video.setVisibility(View.INVISIBLE);
+            poster.setVisibility(View.GONE);
+            failed.setVisibility(View.VISIBLE);
+            return true;
+        });
+        video.setOnCompletionListener(mp -> {
+            // Back to the poster, ready to watch again.
+            video.setVisibility(View.INVISIBLE);
+            poster.setVisibility(View.VISIBLE);
+        });
+        // A tap on the playing video brings the controller up
+        // (its own buttons pause and resume). The tap is not
+        // consumed, so page scrolling still works as before.
+        video.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_UP && adController != null) {
+                adController.show(3500);
+            }
+            return false;
+        });
+    }
+
+    /**
+     * Stops and releases the ad player, wherever it is: called
+     * whenever a page is built (Apps, Settings, another detail
+     * page) and when the Hub pauses, so a video can never keep
+     * playing — or hold its stream — after its page is gone.
+     */
+    private void releaseAdPlayer() {
+        if (adVideo != null) {
+            try {
+                adVideo.stopPlayback();
+            } catch (Exception ignored) {
+            }
+            adVideo = null;
+        }
+        adController = null;
     }
 
     // ------------------------------------------------------------------
@@ -1208,6 +1416,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void showSettingsPage(boolean animate) {
+        releaseAdPlayer();
         setTabBar(true);
         contentRoot.removeAllViews();
         mascot = null;
@@ -1712,7 +1921,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.5";
+        return info != null ? info.versionName : "0.6";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the
