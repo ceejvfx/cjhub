@@ -1,9 +1,14 @@
 import com.cjd.ziijhayhub.Catalog;
 import com.cjd.ziijhayhub.CatalogApp;
+import com.cjd.ziijhayhub.SeenApps;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Desktop proof for the Hub's catalogue: parses the real bundled
@@ -87,6 +92,68 @@ public class CatalogTestMain {
                 "a published SHA-256 fingerprint parses in full");
         check(f.apps.size() == 1 && f.apps.get(0).screenshots.size() == 2,
                 "a future entry's screenshot list parses");
+
+        // The manual "Check for updates" also weighs the Hub
+        // itself: it finds the catalogue entry whose package is
+        // the Hub's own (com.cjd.ziijhayhub) and compares version
+        // codes. The live list carries such an entry; prove that
+        // shape parses and is findable by package, and that the
+        // bundled list (which has none) looks the entry up as
+        // absent rather than crashing.
+        String withHub = "{\"catalogueVersion\":3,\"updated\":\"2026-12-05\",\"apps\":[{"
+                + "\"id\":\"ziijhayhub\",\"package\":\"com.cjd.ziijhayhub\","
+                + "\"name\":\"ZiiJhay Hub\",\"versionName\":\"0.3\",\"versionCode\":3}]}";
+        Catalog hc = Catalog.parse(withHub);
+        CatalogApp self = null;
+        for (CatalogApp a : hc.apps) {
+            if ("com.cjd.ziijhayhub".equals(a.pkg)) self = a;
+        }
+        check(self != null && self.versionCode == 3,
+                "a catalogue entry for the Hub itself parses and is found by package");
+        boolean bundledHasSelf = false;
+        for (CatalogApp a : catalog.apps) {
+            if ("com.cjd.ziijhayhub".equals(a.pkg)) bundledHasSelf = true;
+        }
+        check(!bundledHasSelf,
+                "the bundled list has no Hub entry (the live list supplies it)");
+
+        // The NEW badges (SeenApps): an app is marked NEW the
+        // first time its id shows up in a list, and only then.
+        // First run seeds the seen set silently; a later list
+        // with an extra app badges exactly that app; a cleared
+        // badge never comes back; a badge for a removed app is
+        // dropped, while the seen set remembers it.
+        Set<String> bundledIds = new HashSet<>(Arrays.asList("ziijhayhatch", "ziijhaypack"));
+        SeenApps.Result seed = SeenApps.reconcile(null, null, bundledIds);
+        check(seed.badged.isEmpty(),
+                "first run seeds the seen set and badges nothing");
+        check(seed.seen.equals(bundledIds),
+                "first run seeds the seen set from the first list");
+
+        Set<String> withNew = new HashSet<>(bundledIds);
+        withNew.add("ktaskzj");
+        SeenApps.Result grown = SeenApps.reconcile(seed.seen, seed.badged, withNew);
+        check(grown.badged.equals(Collections.singleton("ktaskzj")),
+                "a newly added app — and only it — gets the NEW badge");
+        check(grown.seen.contains("ktaskzj"),
+                "the newly added app joins the seen set");
+
+        SeenApps.Result again = SeenApps.reconcile(grown.seen, grown.badged, withNew);
+        check(again.badged.equals(grown.badged) && again.seen.equals(grown.seen),
+                "reconciling the same list twice changes nothing");
+
+        // The user opened the new app's page, so the caller
+        // cleared its badge; it must not reappear next time.
+        SeenApps.Result cleared = SeenApps.reconcile(grown.seen,
+                Collections.emptySet(), withNew);
+        check(cleared.badged.isEmpty(),
+                "a cleared badge does not come back");
+
+        SeenApps.Result shrunk = SeenApps.reconcile(grown.seen, grown.badged, bundledIds);
+        check(shrunk.badged.isEmpty(),
+                "a badge for an app that left the list is dropped");
+        check(shrunk.seen.contains("ktaskzj"),
+                "the seen set remembers an app that left the list");
 
         System.out.println(failures == 0 ? "RESULT: PASS" : "RESULT: FAIL (" + failures + ")");
         if (failures > 0) System.exit(1);

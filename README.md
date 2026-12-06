@@ -7,9 +7,9 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.2
+- Version: 0.4
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 150,077 bytes (about 147 KB)** — one bundled font
+- **APK size: 154,244 bytes (about 151 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). **One library**: the Shizuku API,
@@ -55,7 +55,7 @@ Each entry in `apps`:
 | `downloadUrl` | Direct link to the app's APK file. **Empty (`""`) for now** — the Install button then explains there is no link yet and points to "Install from a file". |
 | `whatsNew` | One or two sentences for the "What's new" section. |
 | `sha256` | **Optional.** The APK file's SHA-256 fingerprint, lowercase hex. When present, a download is only installed if the downloaded file's fingerprint matches (see "Download safety check"). Empty or missing means no check — the behaviour before this field existed. The live catalogue carries these; the bundled copy leaves them empty. |
-| `screenshots` | **Optional.** A list of picture links for the detail page's screenshot strip. Pictures load lazily; one that fails to load simply never appears. The bundled copy starts each app with its icon artwork from the published repository; real phone screenshots can replace them through the live catalogue alone. |
+| `screenshots` | **Optional.** A list of picture links for the detail page's screenshot strip. Pictures load lazily; one that fails to load simply never appears. The bundled copy starts each app with its icon artwork from the published repository; real phone screenshots can replace them through the live catalogue alone. The pictures are full phone captures, so the Hub crops the status bar off the top at display time (see "What the Hub does"). |
 
 Entries may carry extra fields in the future; the Hub ignores
 ones it does not know, and missing fields fall back to safe
@@ -88,14 +88,47 @@ run against its catalogue; if a check ever fails (offline, a
 dead link, a server error), it fails quietly and the Hub
 behaves exactly as before.
 
+### A fresh list on open, and the NEW badge
+
+The Hub's standing rule is that **new things appear on their
+own** — nobody should have to go hunting for a newly published
+app or version:
+
+- **Every cold start** quietly downloads the catalogue again
+  from the link the checks use. This fetch is **not** paced by
+  the six-hour clock below — the list is only a few KB. If the
+  list changed, the Hub swaps it in right away: new apps
+  appear, changed entries update, removed apps disappear.
+- **Coming back after a while:** if the Hub was in the
+  background for **more than 15 minutes**, returning fetches a
+  fresh list the same quiet way (Settings is never redrawn
+  under the user's fingers, as always).
+- **NEW badge:** the Hub remembers every catalogue id it has
+  ever seen. An app whose id was **not** in the previously
+  seen list wears a small filled **NEW** badge next to its
+  name — on its Apps-tab row and on its own page — until the
+  user opens that page once; leaving the page clears the
+  badge for good. The very first run seeds the seen set from
+  the first list silently, so the bundled apps do **not** all
+  light up as NEW. The seen set and the badge state are kept
+  on the phone and survive restarts.
+- **Online only, silent failures:** before any fetch, the Hub
+  asks Android whether the phone is online. Offline — or a
+  dead link, or a server error — means nothing is attempted or
+  the attempt quietly fails: the list already on screen stays,
+  and there is never an error message for an automatic fetch.
+
 ### Update checks and the "Update found" card
 
-The Hub re-checks the remote list on its own, under strict
+On top of the fresh-list fetch, tapping back into the Apps
+tab re-checks the remote list under the older, stricter
 manners:
 
-- **When:** on app start and whenever the Apps tab is shown —
-  but **at most once every 6 hours** (the time of the last
-  check is remembered on the phone).
+- **When:** whenever the Apps tab is shown — but **at most
+  once every 6 hours** (the time of the last check is
+  remembered on the phone). A successful fresh-list fetch on
+  open stamps this same clock, since it did the same job, so
+  the tab check does not immediately repeat it.
 - **Online only:** before any check, the Hub asks Android
   whether the phone is online. Offline means no check is
   attempted, nothing is shown, and the 6-hour clock is not
@@ -117,6 +150,30 @@ manners:
     app's row still shows its quiet **Update available** chip,
     and the updates banner still counts it — only the card is
     suppressed.
+
+### Checking by hand
+
+The same full check can be run whenever you like, from two
+places: the **Check for updates** button in **Settings →
+Updates**, and the small **Refresh** button under the app list
+on the Apps tab. A manual check ignores the six-hour clock:
+
+- It fetches the list from the link the checks use (the
+  Settings link, or the built-in repository link when none is
+  set), caches it exactly like the automatic check, and weighs
+  every app against it — **the Hub itself included**, via the
+  list's own entry for the Hub's package. A newer Hub surfaces
+  as its own "Update found" card at the top of the Apps tab,
+  exactly like any other app's.
+- It always reports, in plain words, where you tapped:
+  *"Everything is up to date."*, *"2 updates are ready — see
+  the Apps tab."* (plus *"A new version of the Hub itself is
+  ready."* when that is one of them), or, offline or with an
+  unreadable list, *"Could not check for updates. Check your
+  connection and try again."*
+- A successful manual check stamps the six-hour clock, so the
+  automatic check does not immediately run again; a failed one
+  leaves the clock alone.
 
 ### Download safety check (SHA-256)
 
@@ -160,10 +217,13 @@ backend interface carries only the one job: install.
 
 - **Apps tab** — Bo the mascot in his welcoming pose (arms up),
   the app list with each app's icon, tagline and a status chip
-  (**Not installed** / **Installed** / **Update available**), a
-  banner when any installed app has an update waiting, and an
+  (**Not installed** / **Installed** / **Update available**),
+  a **NEW** badge on apps that just arrived in the list (see
+  "A fresh list on open" above), a
+  banner when any installed app has an update waiting, an
   **Update found** card for each unskipped update (see "Update
-  checks" above).
+  checks" above), and a **Refresh** button under the list that
+  runs the full check by hand (see "Checking by hand").
 - **Detail page** per app — icon, name, tagline, a plain status
   line, the main button (**Install** / **Open** / **Update**),
   **Install from a file** (pick an APK already on the phone —
@@ -174,6 +234,15 @@ backend interface carries only the one job: install.
   **How to use it** (the tutorial as numbered steps),
   **What's new**, **Details** (version, download size,
   oldest Android), and a **Report a problem** button.
+- **Screenshot cropping** — the catalogue's screenshots are
+  full phone captures, so each carries the phone's status bar
+  (clock, signal and battery icons) in its top strip. The Hub
+  hides that strip **at display time only**: in the strip and
+  in the full-screen viewer alike, every picture is drawn with
+  its top ~7% shifted above the frame (the same 7% rule for
+  every picture, matching the website's crop of the same
+  files), keeping the strip's rounded corners. The image files
+  and the catalogue are never modified.
 - **Installs and updates** — Install downloads the APK from the
   entry's `downloadUrl` with a progress bar, checks it against
   the catalogue's SHA-256 fingerprint when one is published,
@@ -186,9 +255,10 @@ backend interface carries only the one job: install.
   the catalogue's `versionCode` beats the installed one.
   **Open** launches the app.
 - **Settings tab** — Appearance (**Light / Dark / Automatic**),
-  the app-list link, **Install without prompts** (off by
-  default), About: "Made by Carl Justine Dagohoy" / "ZiiJhayy",
-  and **Send feedback**.
+  **Check for updates** (the manual full check, see "Checking
+  by hand"), the app-list link, **Install without prompts**
+  (off by default), About: "Made by Carl Justine Dagohoy" /
+  "ZiiJhayy", and **Send feedback**.
 - **Feedback** — "Report a problem" on each app page and
   "Send feedback" in Settings both open the public issues page
   (github.com/ZiiJhay/ziijhay-apps/issues) in the browser, under
@@ -206,11 +276,14 @@ backend interface carries only the one job: install.
 ## Permissions, honestly
 
 - `INTERNET` — for the list link, app downloads, and the
-  quiet automatic update checks (at most once every 6 hours,
-  and only right after the online check below passes).
+  update checks: the quiet automatic ones (the list fetch on
+  every open and after a long background stay, the Apps-tab
+  re-check at most once every 6 hours — all only right after
+  the online check below passes) and the manual ones you start
+  with **Check for updates** or **Refresh**.
 - `ACCESS_NETWORK_STATE` — so the Hub can ask whether the
-  phone is online before an automatic update check. Offline
-  means no check and no message; the Hub learns nothing about
+  phone is online before an automatic fetch or check. Offline
+  means no fetch and no message; the Hub learns nothing about
   what the connection is used for.
 - `QUERY_ALL_PACKAGES` — so the Hub can see which of its apps
   are installed and at what version. **Google Play note:** like
@@ -241,7 +314,8 @@ C9:41:0E:B4:8C:3C:E6:5E:D8:E2:E0:95`.
 
 ## Desktop proof
 
-The catalogue code (`MiniJson` + `Catalog` + `CatalogApp`) is
+The catalogue code (`MiniJson` + `Catalog` + `CatalogApp` +
+`SeenApps`) is
 pure Java, so it is proven on the desktop before the APK is
 built — see `desktop-test/` and `desktop-test.log`. The check
 parses the real bundled catalogue and verifies: both apps are
@@ -254,16 +328,28 @@ catalogue alone — including the newer fields: each entry's
 `sha256` field exists (empty in the bundled copy until
 fingerprints are published), each screenshot strip starts with
 the app's published artwork, and a made-up future entry's full
-64-character fingerprint and two-picture list parse in full.
-All 34 checks PASS.
+64-character fingerprint and two-picture list parse in full;
+and that a catalogue entry for the Hub itself (the live list
+carries one) parses and is found by its package name — the
+lookup the manual check's Hub-self test relies on — while the
+bundled list correctly has none. It also proves the NEW-badge
+logic (`SeenApps`): the first run seeds the seen set and badges
+nothing; a later list badges exactly the newly added app, which
+joins the seen set; reconciling the same list twice changes
+nothing; a cleared badge never comes back; and a badge for an
+app that left the list is dropped while the seen set remembers
+it. All 44 checks PASS.
 
 Not covered by the desktop proof, by design: the on-phone
 install flows (the system installer, the unknown-apps
 permission, and the root/Shizuku helpers — the Shizuku helper
 starting a `pm install` from its service process is a
-phone-test item), the screenshot strip's rendering, and the
-actual page rendering — those are phone-test items, same as
-the sister apps.
+phone-test item), the screenshot strip's rendering and
+status-bar crop, the manual check's on-screen reporting, the
+fresh-list fetch's timing on a real phone, the NEW badge's
+rendering, and
+the actual page rendering — those are phone-test items, same
+as the sister apps.
 
 ## How to build
 

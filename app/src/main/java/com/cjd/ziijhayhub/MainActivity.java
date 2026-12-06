@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -20,6 +21,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
@@ -38,6 +40,8 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.Set;
 
 import rikka.shizuku.Shizuku;
 
@@ -51,13 +55,22 @@ import rikka.shizuku.Shizuku;
  * comes from the catalogue (CatalogStore); nothing about an
  * individual app is hard-coded here.
  *
- * Update prompts: on start, and when the Apps tab is shown, the
- * Hub quietly re-checks the remote list — at most once every six
- * hours, only while the phone is online, and never with an error
- * message. An installed app with a newer version in the list
+ * The list stays fresh on its own: every cold start quietly
+ * downloads the catalogue again (a few KB, never paced by a
+ * clock), and so does a return from a long background stay —
+ * so a newly published app or version is simply there when the
+ * Hub opens, and an app that left the list is gone. An app
+ * whose id the Hub has never seen before wears a small "NEW"
+ * badge until its page is opened once. On top of that, tapping
+ * back into the Apps tab re-checks the remote list at most once
+ * every six hours, only while the phone is online, and never
+ * with an error message. An installed app with a newer version in the list
  * gets an "Update found" card (What's new, Download and install,
  * Skip for now) on the Apps tab and on its own page, unless the
- * user already skipped that exact version.
+ * user already skipped that exact version. The same full check
+ * can be run by hand at any time — the "Check for updates"
+ * button in Settings and the "Refresh" button on the Apps tab —
+ * and it says its result out loud, in plain words.
  *
  * Downloads are checked against the catalogue's SHA-256
  * fingerprint when one is published, and Settings carries an
@@ -95,6 +108,25 @@ public class MainActivity extends Activity {
     // Automatic update checks: at most one per interval, online only.
     private static final long UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private boolean updateCheckRunning;
+
+    // Catalogue ids currently wearing a NEW badge, refreshed by
+    // every catalogue load (CatalogStore.reconcileNewApps).
+    private Set<String> newAppIds = new HashSet<>();
+
+    // Fresh list on open: the silent catalogue fetch that runs
+    // on every cold start (never throttled) and again when the
+    // Hub returns from a background stay longer than
+    // LIST_STALE_MS — the list counts as stale by then.
+    private boolean listFetchRunning;
+    private long wentBackgroundAtMs;
+    private static final long LIST_STALE_MS = 15L * 60L * 1000L;
+
+    // Manual update checks (Settings button / Apps tab Refresh):
+    // one at a time, and the Settings views are rebuilt with the
+    // page, so they are re-found on every visit.
+    private boolean manualCheckRunning;
+    private TextView updateCheckStatus;
+    private Button updateCheckButton;
 
     private HubMascotView mascot;
 
@@ -136,12 +168,14 @@ public class MainActivity extends Activity {
         tvSettings = findViewById(R.id.tvSettings);
 
         findViewById(R.id.tabApps).setOnClickListener(v -> {
+            clearDetailBadge();
             detailApp = null;
             onSettings = false;
             showAppsPage(true);
             maybeCheckForUpdates();
         });
         findViewById(R.id.tabSettings).setOnClickListener(v -> {
+            clearDetailBadge();
             onSettings = true;
             showSettingsPage(true);
         });
@@ -179,7 +213,9 @@ public class MainActivity extends Activity {
 
         reloadCatalog();
         showAppsPage(false);
-        maybeCheckForUpdates();
+        // Every cold start tries for a fresh list right away —
+        // not paced by the six-hour clock (see fetchFreshListSilently).
+        fetchFreshListSilently();
     }
 
     @Override
@@ -196,6 +232,16 @@ public class MainActivity extends Activity {
                 showAppsPage(false);
             }
         }
+        // Back from a long background stay? The list counts as
+        // stale by then — quietly fetch a fresh one, so a new
+        // app or version published meanwhile is simply there.
+        // The fetch redraws the current page when it lands and
+        // never touches Settings.
+        if (wentBackgroundAtMs > 0
+                && System.currentTimeMillis() - wentBackgroundAtMs > LIST_STALE_MS) {
+            wentBackgroundAtMs = 0;
+            fetchFreshListSilently();
+        }
     }
 
     @Override
@@ -207,6 +253,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         if (mascot != null) mascot.setLifecyclePaused(true);
+        wentBackgroundAtMs = System.currentTimeMillis();
         super.onStop();
     }
 
@@ -247,6 +294,30 @@ public class MainActivity extends Activity {
         CatalogStore.LoadResult r = CatalogStore.loadBest(this);
         catalog = r.catalog;
         catalogFromDownload = r.fromDownload;
+        // Every load reconciles the NEW badges against the list:
+        // first run seeds silently, a never-before-seen id gets
+        // its badge, a removed app's badge is dropped.
+        newAppIds = CatalogStore.reconcileNewApps(this, catalog);
+    }
+
+    /** Leaving an app's page clears its NEW badge for good. */
+    private void clearDetailBadge() {
+        if (detailApp != null && newAppIds.contains(detailApp.id)) {
+            CatalogStore.clearNewBadge(this, detailApp.id);
+            newAppIds.remove(detailApp.id);
+        }
+    }
+
+    /** The small filled "NEW" pill shown next to a just-arrived app. */
+    private TextView newBadge() {
+        TextView b = new TextView(this);
+        b.setText("NEW");
+        b.setTextSize(11);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(attrColor(R.attr.appAccentInk));
+        b.setBackgroundResource(R.drawable.pill_new);
+        b.setPadding(dp(8), dp(3), dp(8), dp(3));
+        return b;
     }
 
     private Status statusOf(CatalogApp app) {
@@ -273,11 +344,55 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------
+    // Fresh list on open
+    // ------------------------------------------------------------------
+
+    /**
+     * The silent catalogue fetch behind "new things appear on
+     * their own": run on every cold start, and again when the
+     * Hub comes back after a long background stay. NOT paced by
+     * the six-hour clock — the list is a few KB, and the rule is
+     * that a newly published app or version is simply there when
+     * the Hub opens. Online only; any failure quietly keeps the
+     * list already on screen. On success the fresh list is
+     * already cached by CatalogStore, so we reload it (which
+     * also reconciles the NEW badges), stamp the update-check
+     * clock — this fetch did the automatic check's job too, so
+     * that check will not immediately repeat it — and redraw
+     * the page the user is looking at.
+     */
+    private void fetchFreshListSilently() {
+        if (listFetchRunning || updateCheckRunning || manualCheckRunning) return;
+        if (!isOnline()) return;
+        listFetchRunning = true;
+        CatalogStore.fetchForUpdateCheck(this, new CatalogStore.FetchCallback() {
+            @Override
+            public void onFetched(Catalog fresh) {
+                runOnUiThread(() -> {
+                    listFetchRunning = false;
+                    CatalogStore.setLastUpdateCheck(MainActivity.this,
+                            System.currentTimeMillis());
+                    reloadCatalog();
+                    refreshCurrentPage();
+                });
+            }
+
+            @Override
+            public void onFailed(String plainReason) {
+                // Quiet by design: the Hub looks exactly as it did.
+                runOnUiThread(() -> listFetchRunning = false);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------
     // Automatic update checks
     // ------------------------------------------------------------------
 
     /**
-     * One quiet re-check of the remote list, when due. Rules:
+     * One quiet re-check of the remote list, when due (tapping
+     * back into the Apps tab; cold starts are covered by the
+     * fresh-list fetch above). Rules:
      * at most once per UPDATE_CHECK_INTERVAL_MS; only while the
      * phone is online (offline = no attempt, no message, and the
      * clock is not stamped, so the next online start can check);
@@ -308,6 +423,83 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> updateCheckRunning = false);
             }
         });
+    }
+
+    // ------------------------------------------------------------------
+    // Manual update checks
+    // ------------------------------------------------------------------
+
+    /** Receives the one plain line a manual check ends with. */
+    private interface ManualCheckCallback {
+        void onManualCheckResult(String line);
+    }
+
+    /**
+     * The full check, run by hand: fetch the list from the link
+     * the checks use (the Settings link, or the built-in one),
+     * cache it, reload it, and weigh every app — the Hub itself
+     * included — against it. Unlike the automatic check this one
+     * ignores the six-hour clock and always reports, in plain
+     * words, through the callback. A successful check stamps the
+     * clock, so the automatic check does not run again right
+     * away; a failed one leaves the clock alone.
+     */
+    private void runManualUpdateCheck(final ManualCheckCallback cb) {
+        if (manualCheckRunning) return;
+        if (!isOnline()) {
+            cb.onManualCheckResult("Could not check for updates. "
+                    + "Check your connection and try again.");
+            return;
+        }
+        manualCheckRunning = true;
+        CatalogStore.fetchForUpdateCheck(this, new CatalogStore.FetchCallback() {
+            @Override
+            public void onFetched(Catalog fresh) {
+                runOnUiThread(() -> {
+                    manualCheckRunning = false;
+                    CatalogStore.setLastUpdateCheck(MainActivity.this,
+                            System.currentTimeMillis());
+                    reloadCatalog();
+                    cb.onManualCheckResult(updateSummaryLine());
+                });
+            }
+
+            @Override
+            public void onFailed(String plainReason) {
+                runOnUiThread(() -> {
+                    manualCheckRunning = false;
+                    cb.onManualCheckResult("Could not check for updates. "
+                            + "Check your connection and try again.");
+                });
+            }
+        });
+    }
+
+    /** The one-line verdict of a finished manual check. */
+    private String updateSummaryLine() {
+        int n = updateCount();
+        if (n == 0) return "Everything is up to date.";
+        String line = n == 1
+                ? "1 update is ready — see the Apps tab."
+                : n + " updates are ready — see the Apps tab.";
+        if (hubUpdateAvailable()) {
+            line += " A new version of the Hub itself is ready.";
+        }
+        return line;
+    }
+
+    /** The catalogue's entry for the Hub itself, when it has one. */
+    private CatalogApp hubCatalogEntry() {
+        for (CatalogApp app : catalog.apps) {
+            if (app.pkg.equals(getPackageName())) return app;
+        }
+        return null;
+    }
+
+    /** True when the list offers a newer Hub than the one running. */
+    private boolean hubUpdateAvailable() {
+        CatalogApp self = hubCatalogEntry();
+        return self != null && statusOf(self) == Status.UPDATE;
     }
 
     private boolean isOnline() {
@@ -471,6 +663,40 @@ public class MainActivity extends Activity {
         TextView foot = softText(src, 12.5f, 14);
         foot.setGravity(Gravity.CENTER);
         contentRoot.addView(foot);
+
+        // Refresh: the same full check as Settings' "Check for
+        // updates", one tap away. While it runs the label says so;
+        // when it lands, the page is redrawn with the fresh list
+        // and the verdict arrives as a toast.
+        final TextView refresh = new TextView(this);
+        refresh.setText("Refresh");
+        refresh.setTextSize(14.5f);
+        refresh.setTypeface(Typeface.DEFAULT_BOLD);
+        refresh.setTextColor(attrColor(R.attr.appAccent));
+        refresh.setGravity(Gravity.CENTER);
+        refresh.setClickable(true);
+        refresh.setPadding(0, dp(10), 0, dp(10));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(6);
+        contentRoot.addView(refresh, rlp);
+        refresh.setOnClickListener(v -> {
+            if (manualCheckRunning) return;
+            refresh.setText("Checking…");
+            refresh.setEnabled(false);
+            runManualUpdateCheck(line -> {
+                toast(line);
+                // Still on the list page? Redraw it with the
+                // fresh list (this also restores the button).
+                if (!downloading && detailApp == null && !onSettings) {
+                    showAppsPage(false);
+                } else {
+                    refresh.setText("Refresh");
+                    refresh.setEnabled(true);
+                }
+            });
+        });
+
         if (CatalogStore.remoteUrl(this).isEmpty()) {
             TextView tip = softText(
                     "Tip: in Settings you can point the Hub at a newer app list, so new apps appear here on their own.",
@@ -503,7 +729,19 @@ public class MainActivity extends Activity {
         tp.leftMargin = dp(14);
         row.addView(texts, tp);
 
-        texts.addView(text(app.name, 17, true, R.attr.appInk));
+        LinearLayout nameRow = new LinearLayout(this);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        nameRow.addView(text(app.name, 17, true, R.attr.appInk));
+        if (newAppIds.contains(app.id)) {
+            TextView badge = newBadge();
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.leftMargin = dp(8);
+            nameRow.addView(badge, blp);
+        }
+        texts.addView(nameRow);
         TextView tag = softText(app.tagline, 13.5f, 2);
         texts.addView(tag);
         texts.addView(statusChip(app, 6));
@@ -574,7 +812,10 @@ public class MainActivity extends Activity {
         back.setTextColor(attrColor(R.attr.appAccent));
         back.setClickable(true);
         back.setPadding(0, dp(2), dp(8), dp(10));
-        back.setOnClickListener(v -> showAppsPage(true));
+        back.setOnClickListener(v -> {
+            clearDetailBadge();
+            showAppsPage(true);
+        });
         contentRoot.addView(back);
 
         // Header.
@@ -590,7 +831,19 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         htp.leftMargin = dp(16);
         head.addView(ht, htp);
-        ht.addView(text(app.name, 24, true, R.attr.appInk));
+        LinearLayout nameRow = new LinearLayout(this);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        nameRow.addView(text(app.name, 24, true, R.attr.appInk));
+        if (newAppIds.contains(app.id)) {
+            TextView badge = newBadge();
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.leftMargin = dp(10);
+            nameRow.addView(badge, blp);
+        }
+        ht.addView(nameRow);
         ht.addView(softText(app.tagline, 14.5f, 3));
         contentRoot.addView(head);
 
@@ -795,6 +1048,37 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
 
     /**
+     * The catalogue's screenshots are full phone captures, so
+     * each one carries the phone's status bar — clock, signal
+     * and battery icons — in its top strip, about 7% of the
+     * picture's height. The Hub crops that strip away at display
+     * time, in the strip and in the full-screen viewer alike:
+     * the picture is drawn with its top 7% shifted above the
+     * frame. The image files and the catalogue are never touched,
+     * and the same 7% rule is used for every picture.
+     */
+    private static final float SHOT_TOP_CROP = 0.07f;
+
+    /**
+     * The matrix that draws bmp inside a frameW × frameH frame
+     * with the status-bar strip cropped out: the part of the
+     * picture below the top SHOT_TOP_CROP is scaled to fit the
+     * frame and centred in it, and the strip itself lands above
+     * the frame's top edge, where the frame clips it away.
+     */
+    private static Matrix croppedShotMatrix(Bitmap bmp, int frameW, int frameH) {
+        float visibleH = bmp.getHeight() * (1f - SHOT_TOP_CROP);
+        float scale = Math.min(frameW / (float) bmp.getWidth(), frameH / visibleH);
+        float dx = (frameW - bmp.getWidth() * scale) / 2f;
+        float dy = (frameH - visibleH * scale) / 2f
+                - SHOT_TOP_CROP * bmp.getHeight() * scale;
+        Matrix m = new Matrix();
+        m.setScale(scale, scale);
+        m.postTranslate(dx, dy);
+        return m;
+    }
+
+    /**
      * The catalogue's screenshot strip, between the description
      * and the tutorial. The holder is placed now (so the sections
      * after it land in the right order), but the header and strip
@@ -848,12 +1132,21 @@ public class MainActivity extends Activity {
         }
         ImageView iv = new ImageView(this);
         iv.setImageBitmap(bmp);
-        iv.setAdjustViewBounds(true);
+        iv.setScaleType(ImageView.ScaleType.MATRIX);
         iv.setBackgroundResource(R.drawable.shot_bg);
         iv.setClipToOutline(true);
         iv.setClickable(true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(200));
+        // The tile keeps the strip's fixed height; its width
+        // follows the cropped picture's shape — full width over
+        // the height below the status bar — and the matrix draws
+        // the picture with that strip above the tile (see
+        // croppedShotMatrix). The rounded corners come from the
+        // background's outline, as before.
+        int tileH = dp(200);
+        float visibleH = bmp.getHeight() * (1f - SHOT_TOP_CROP);
+        int tileW = Math.round(tileH * bmp.getWidth() / visibleH);
+        iv.setImageMatrix(croppedShotMatrix(bmp, tileW, tileH));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(tileW, tileH);
         lp.rightMargin = dp(10);
         iv.setLayoutParams(lp);
         iv.setOnClickListener(v -> showShotViewer(bmp));
@@ -861,16 +1154,31 @@ public class MainActivity extends Activity {
         UiAnim.pressable(iv);
     }
 
-    /** One screenshot, large: tap anywhere to close. */
-    private void showShotViewer(Bitmap bmp) {
+    /** One screenshot, large: tap anywhere to close. The same
+     *  status-bar crop as the strip applies here too. */
+    private void showShotViewer(final Bitmap bmp) {
         Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        ImageView iv = new ImageView(this);
+        final ImageView iv = new ImageView(this);
         iv.setImageBitmap(bmp);
-        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setScaleType(ImageView.ScaleType.MATRIX);
         iv.setBackgroundColor(0xFF000000);
         iv.setClickable(true);
         iv.setOnClickListener(v -> dialog.dismiss());
         dialog.setContentView(iv);
+        // The matrix needs the view's real size, which only
+        // exists once the dialog has laid out: fit the cropped
+        // picture on the first layout, then stop listening.
+        iv.getViewTreeObserver().addOnGlobalLayoutListener(
+                new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override
+                    public void onGlobalLayout() {
+                        iv.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        if (iv.getWidth() > 0 && iv.getHeight() > 0) {
+                            iv.setImageMatrix(croppedShotMatrix(
+                                    bmp, iv.getWidth(), iv.getHeight()));
+                        }
+                    }
+                });
         dialog.show();
     }
 
@@ -903,6 +1211,8 @@ public class MainActivity extends Activity {
         setTabBar(true);
         contentRoot.removeAllViews();
         mascot = null;
+        updateCheckStatus = null;
+        updateCheckButton = null;
         silentRootStatus = null;
         silentShizukuStatus = null;
         silentShizukuGuide = null;
@@ -943,6 +1253,29 @@ public class MainActivity extends Activity {
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         addSpaced(seg, 8);
+
+        section("Updates");
+        LinearLayout updatesCard = card();
+        updatesCard.addView(text("Check right now whether a newer version of any "
+                + "app — or of the Hub itself — is ready. The Hub also checks "
+                + "on its own now and then; this button does not wait for that.",
+                14, false, R.attr.appInkSoft));
+        final TextView updStatus = softText("", 13.5f, 8);
+        Button updCheck = softButton("Check for updates");
+        updCheck.setOnClickListener(v -> {
+            if (manualCheckRunning) return;
+            if (updateCheckButton != null) updateCheckButton.setEnabled(false);
+            if (updateCheckStatus != null) updateCheckStatus.setText("Checking…");
+            runManualUpdateCheck(line -> {
+                if (updateCheckStatus != null) updateCheckStatus.setText(line);
+                if (updateCheckButton != null) updateCheckButton.setEnabled(true);
+            });
+        });
+        updatesCard.addView(updCheck, fullWidth(10));
+        updatesCard.addView(updStatus);
+        updateCheckStatus = updStatus;
+        updateCheckButton = updCheck;
+        addSpaced(updatesCard, 8);
 
         section("App list link");
         LinearLayout linkCard = card();
@@ -1379,7 +1712,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.2";
+        return info != null ? info.versionName : "0.4";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the

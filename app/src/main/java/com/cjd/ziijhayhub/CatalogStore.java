@@ -12,6 +12,11 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Where the Hub's app list comes from.
@@ -30,7 +35,9 @@ import java.nio.charset.StandardCharsets;
  *
  * This class also keeps the update-prompt bookkeeping: when the
  * last automatic check ran, and which version of each app the
- * user chose to skip.
+ * user chose to skip. And the NEW-badge bookkeeping: the set of
+ * catalogue ids the Hub has ever seen, and the subset that
+ * still carries a "NEW" badge (see SeenApps for the rules).
  */
 public final class CatalogStore {
 
@@ -40,6 +47,8 @@ public final class CatalogStore {
     public static final String KEY_LAST_UPDATE_CHECK = "last_update_check_ms";
 
     private static final String KEY_SKIPPED_PREFIX = "skipped_update_";
+    private static final String KEY_SEEN_APP_IDS = "seen_app_ids";
+    private static final String KEY_NEW_APP_IDS = "new_app_ids";
     private static final String CACHE_NAME = "catalogue-cache.json";
 
     /**
@@ -89,6 +98,46 @@ public final class CatalogStore {
     public static void setSkippedVersion(Context ctx, String pkg, long versionCode) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         p.edit().putLong(KEY_SKIPPED_PREFIX + pkg, versionCode).apply();
+    }
+
+    // --------------------------------------------------------------
+    // NEW-badge bookkeeping
+    // --------------------------------------------------------------
+
+    /**
+     * Reconciles the NEW badges against a freshly loaded
+     * catalogue and returns the ids that currently carry a
+     * badge. Called on every catalogue load (startup, the
+     * fresh-list fetch, the manual checks), so it is cheap and
+     * safe to repeat — reconciling the same list twice changes
+     * nothing. The very first call ever seeds the seen set from
+     * that list and badges nothing.
+     */
+    public static Set<String> reconcileNewApps(Context ctx, Catalog catalog) {
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Set<String> seen = p.contains(KEY_SEEN_APP_IDS)
+                ? new HashSet<>(p.getStringSet(KEY_SEEN_APP_IDS, Collections.emptySet()))
+                : null;
+        Set<String> badged = new HashSet<>(
+                p.getStringSet(KEY_NEW_APP_IDS, Collections.emptySet()));
+        List<String> ids = new ArrayList<>();
+        for (CatalogApp app : catalog.apps) ids.add(app.id);
+        SeenApps.Result r = SeenApps.reconcile(seen, badged, ids);
+        p.edit()
+                .putStringSet(KEY_SEEN_APP_IDS, r.seen)
+                .putStringSet(KEY_NEW_APP_IDS, r.badged)
+                .apply();
+        return r.badged;
+    }
+
+    /** Clears one app's NEW badge (its page was opened). */
+    public static void clearNewBadge(Context ctx, String appId) {
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Set<String> badged = new HashSet<>(
+                p.getStringSet(KEY_NEW_APP_IDS, Collections.emptySet()));
+        if (badged.remove(appId)) {
+            p.edit().putStringSet(KEY_NEW_APP_IDS, badged).apply();
+        }
     }
 
     /** The best catalogue available right now: cache, else bundled. */
