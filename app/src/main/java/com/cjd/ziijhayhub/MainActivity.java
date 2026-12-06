@@ -1712,7 +1712,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.4";
+        return info != null ? info.versionName : "0.5";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the
@@ -1975,6 +1975,8 @@ public class MainActivity extends Activity {
                 return R.drawable.ic_app_hatch;
             case "ziijhaypack":
                 return R.drawable.ic_app_pack;
+            case "ktaskzj":
+                return R.drawable.ic_app_ktask;
             default:
                 return R.drawable.ic_app_default;
         }

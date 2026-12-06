@@ -7,9 +7,12 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.4
+- Version: 0.5
+- v0.5: adds the built-in K-Task ZJ icon, so the `ktaskzj`
+  catalogue entry shows Bo in his nightcap instead of the
+  generic tile.
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 154,244 bytes (about 151 KB)** — one bundled font
+- **APK size: 154,398 bytes (about 151 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). **One library**: the Shizuku API,
