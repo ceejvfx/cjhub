@@ -20,8 +20,8 @@ android {
         applicationId 'com.cjd.ziijhayhub'
         minSdk 26
         targetSdk 34
-        versionCode 12
-        versionName '0.12'
+        versionCode 13
+        versionName '0.13'
     }
 
     // CJ Hub has its OWN signing key, different from

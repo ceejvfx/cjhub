@@ -16,7 +16,7 @@ tutorial**, and an **Install / Update / Open** button.
   sisters) instead of the generic default tile.
 - **Bundled offline catalogue refreshed** to all seven apps at
   their current published versions (Hatch 0.5, Pack 0.5,
-  Hub 0.11, K-Task ZJ 0.6, Gx Galaxy 0.12, Dupe 0.9,
+  Hub 0.11, K-Task by CJVFX 0.6, Gx Galaxy 0.12, Dupe 0.9,
   Wake 0.7), so a first run with no connection still lists
   the whole family. The Hub's own bundled entry leaves its
   fingerprint empty, as before — the live catalogue carries
@@ -30,7 +30,7 @@ tutorial**, and an **Install / Update / Open** button.
   instead of the generic default tile.
 - **Bundled offline catalogue refreshed** to all six apps at
   their current published versions (Hatch 0.5, Pack 0.5,
-  Hub 0.10, K-Task ZJ 0.6, Gx Galaxy 0.12, Dupe 0.9), so a
+  Hub 0.10, K-Task by CJVFX 0.6, Gx Galaxy 0.12, Dupe 0.9), so a
   first run with no connection still lists the whole family.
   The Hub's own bundled entry leaves its fingerprint empty,
   as before — the live catalogue carries the real one.
@@ -48,7 +48,7 @@ tutorial**, and an **Install / Update / Open** button.
   primary buttons, and directional page motion — app pages now
   slide in from the right, tab pages cross-fade.
 - **Icons for all five apps** are bundled (`iconFor()`): Hatch,
-  Pack, K-Task ZJ, Gx Galaxy — and the Hub itself, which lists
+  Pack, K-Task by CJVFX, Gx Galaxy — and the Hub itself, which lists
   itself like any other app.
 - **Ad-video player fixed.** Carl reported pause and seek
   sticking or lagging, worst when the page was scrolled during
@@ -76,7 +76,7 @@ tutorial**, and an **Install / Update / Open** button.
   the screenshots streams it in place (see "What the Hub
   does"). Nothing is bundled; the player is the framework's
   own VideoView.
-- v0.5: adds the built-in K-Task ZJ icon, so the `ktaskzj`
+- v0.5: adds the built-in K-Task by CJVFX icon, so the `ktaskzj`
   catalogue entry shows Bo in his nightcap instead of the
   generic tile.
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
@@ -112,7 +112,7 @@ Each entry in `apps`:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Short unique name with no spaces (e.g. `"hatch"`). Also names the downloaded file and picks the built-in icon; an app without a built-in icon yet gets a plain default tile until the Hub learns its icon. |
+| `id` | Short unique name with no spaces (e.g. `"ziijhayhatch"`). Also names the downloaded file and picks the built-in icon for the two current apps; future apps get a plain Bo tile until the Hub learns their icon. |
 | `package` | The app's Android package name (e.g. `"com.cjd.spaceextract"`). This is how the Hub knows whether the app is on the phone, and which version. It must be exact. |
 | `name` | The app's display name. |
 | `tagline` | One short line under the name, in the list and on the detail page. |
@@ -153,7 +153,7 @@ apps and new versions appear in the Hub on their own.
 
 The Hub also carries **built-in default links** — primary
 `https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/catalogue.json`,
-with the pre-rebrand catalogue address
+with `https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json`
 as fallback — which the automatic update checks use when
 Settings has no link of its own; a link pasted in Settings
 always wins over the built-in ones. Each catalogue entry may
