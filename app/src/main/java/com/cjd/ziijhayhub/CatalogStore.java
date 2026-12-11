@@ -29,9 +29,8 @@ import java.util.Set;
  *
  * The automatic update checks use the link from Settings when
  * one is set, and the built-in repository link
- * (DEFAULT_CATALOGUE_URL) otherwise. Until that repository
- * exists, those fetches simply fail quietly — which is the
- * correct behaviour, and nothing in the Hub changes on screen.
+ * (DEFAULT_CATALOGUE_URL, with FALLBACK_CATALOGUE_URL behind
+ * it) otherwise. A failed fetch changes nothing on screen.
  *
  * This class also keeps the update-prompt bookkeeping: when the
  * last automatic check ran, and which version of each app the
@@ -52,10 +51,9 @@ public final class CatalogStore {
     private static final String CACHE_NAME = "catalogue-cache.json";
 
     /**
-     * The planned home of the published app list (Carl's GitHub
-     * repository of apps). Used for the quiet update checks when
-     * Settings has no link of its own. The repository does not
-     * exist yet, so checks against it fail silently for now.
+     * The published app list (the CJVFX GitHub repository of
+     * apps). Used for the quiet update checks when Settings has
+     * no link of its own.
      */
     public static final String DEFAULT_CATALOGUE_URL =
             "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/catalogue.json";
@@ -154,14 +152,14 @@ public final class CatalogStore {
             try {
                 Catalog c = Catalog.parse(readAll(new FileInputStream(cache)));
                 if (!c.apps.isEmpty()) return new LoadResult(c, true);
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
                 // A damaged cache must never break the Hub.
             }
         }
         try {
             Catalog c = Catalog.parse(readAll(ctx.getAssets().open("catalogue.json")));
             return new LoadResult(c, false);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             // Should never happen: the bundled list is part of the APK.
             return new LoadResult(Catalog.empty(), false);
         }
@@ -218,7 +216,7 @@ public final class CatalogStore {
         new Thread(() -> {
             HttpURLConnection conn = null;
             try {
-                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn = (HttpURLConnection) new URL(cacheBusted(url)).openConnection();
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(15000);
                 conn.setRequestProperty("Accept", "application/json");
@@ -233,12 +231,24 @@ public final class CatalogStore {
                     cb.onFailed("That link did not contain an app list.");
                     return;
                 }
+                // Replace the cache atomically: a crash mid-write
+                // must not leave a half-written list behind.
                 File cache = cacheFile(app);
-                try (FileOutputStream out = new FileOutputStream(cache)) {
+                File tmp = new File(app.getFilesDir(), CACHE_NAME + ".tmp");
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
                     out.write(text.getBytes(StandardCharsets.UTF_8));
                 }
+                if (!tmp.renameTo(cache)) {
+                    tmp.delete();
+                    cb.onFailed("The new list could not be saved.");
+                    return;
+                }
                 cb.onFetched(fresh);
-            } catch (Exception e) {
+            } catch (Throwable e) {
+                // Fault-isolated: even an Error (a hostile or
+                // broken list, out of memory) only fails this
+                // fetch — the callback always runs, so callers
+                // never stick in their "checking" state.
                 cb.onFailed("Could not load the list. Check the link and your connection.");
             } finally {
                 if (conn != null) conn.disconnect();
@@ -250,14 +260,36 @@ public final class CatalogStore {
         return new File(ctx.getFilesDir(), CACHE_NAME);
     }
 
+    /** The catalogue is a few KB; anything vastly bigger is not
+     *  a catalogue, and reading it whole could exhaust memory. */
+    private static final int MAX_CATALOGUE_BYTES = 4 * 1024 * 1024;
+
     static String readAll(InputStream in) throws IOException {
         try (InputStream src = in) {
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             byte[] chunk = new byte[8192];
             int n;
-            while ((n = src.read(chunk)) != -1) buf.write(chunk, 0, n);
+            while ((n = src.read(chunk)) != -1) {
+                if (buf.size() + n > MAX_CATALOGUE_BYTES) {
+                    throw new IOException("Catalogue too large");
+                }
+                buf.write(chunk, 0, n);
+            }
             return buf.toString("UTF-8");
         }
+    }
+
+    /**
+     * GitHub's raw-file CDN can serve a minutes-old copy, which
+     * would hide a just-published app or version. A timestamp
+     * query on that host only (never on a link the user pasted
+     * from elsewhere, where a query could break a signed link)
+     * makes every check read the list as it is now.
+     */
+    private static String cacheBusted(String url) {
+        if (!url.startsWith("https://raw.githubusercontent.com/")) return url;
+        return url + (url.contains("?") ? "&" : "?")
+                + "t=" + System.currentTimeMillis();
     }
 
     /** A loaded catalogue plus whether it came from the downloaded cache. */
