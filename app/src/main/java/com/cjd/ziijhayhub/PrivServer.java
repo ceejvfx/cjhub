@@ -5,7 +5,6 @@ import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,19 +13,21 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The helper side of {@link PrivProtocol}: serves folder listings
- * and file streams with plain java.io.File, and — the command the
- * Hub uses — stages a streamed app file and installs it with
- * `pm install -r`, which works because the process this runs in
- * (root, or Shizuku's shell) is allowed to install apps directly.
+ * The helper side of {@link PrivProtocol}: exactly two commands —
+ * ping, and the one the Hub uses, staging a streamed app file and
+ * installing it with `pm install -r`, which works because the
+ * process this runs in (root, or Shizuku's shell) is allowed to
+ * install apps directly. (The folder/file commands this protocol
+ * was adapted from are not served here: a root/shell helper must
+ * not offer file access the Hub never needs.)
  *
  * Pure Java — it runs inside the root helper process and inside
  * the Shizuku service process.
  *
  * Safety: this server only ever receives requests from CJ Hub
- * itself. As a second line of defence, writes and deletes refuse
- * any path containing a ".." step, and installs refuse any file
- * name that is not a plain "*.apk" name.
+ * itself. As a second line of defence, installs refuse any file
+ * name that is not a plain "*.apk" name, and the staged copy
+ * gets an unpredictable name in /data/local/tmp.
  */
 public final class PrivServer {
 
@@ -42,12 +43,6 @@ public final class PrivServer {
             while (true) {
                 byte cmd = in.readByte();
                 switch (cmd) {
-                    case PrivProtocol.CMD_LIST: doList(in, out); break;
-                    case PrivProtocol.CMD_READ: doRead(in, out); break;
-                    case PrivProtocol.CMD_WRITE: doWrite(in, out); break;
-                    case PrivProtocol.CMD_STAT: doStat(in, out); break;
-                    case PrivProtocol.CMD_MKDIRS: doMakeDirs(in, out); break;
-                    case PrivProtocol.CMD_DELETE: doDelete(in, out); break;
                     case PrivProtocol.CMD_PING:
                         PrivProtocol.writeStatus(out, null);
                         break;
@@ -63,90 +58,8 @@ public final class PrivServer {
         }
     }
 
-    private void doList(DataInputStream in, DataOutputStream out) throws IOException {
-        String path = in.readUTF();
-        File dir = new File(path);
-        File[] children = dir.isDirectory() ? dir.listFiles() : null;
-        if (children == null) {
-            PrivProtocol.writeStatus(out, "The folder could not be read: " + path);
-            return;
-        }
-        PrivProtocol.writeStatus(out, null);
-        out.writeInt(children.length);
-        for (File child : children) {
-            boolean isDir = child.isDirectory();
-            out.writeUTF(child.getName());
-            out.writeBoolean(isDir);
-            out.writeLong(isDir ? 0 : child.length());
-            out.writeLong(child.lastModified());
-        }
-        out.flush();
-    }
 
-    private void doRead(DataInputStream in, DataOutputStream out) throws IOException {
-        String path = in.readUTF();
-        File file = new File(path);
-        FileInputStream fis;
-        try {
-            fis = new FileInputStream(file);
-        } catch (IOException e) {
-            PrivProtocol.writeStatus(out, "The file could not be opened: " + path);
-            return;
-        }
-        PrivProtocol.writeStatus(out, null);
-        String error = null;
-        try (InputStream src = fis) {
-            byte[] buf = new byte[PrivProtocol.CHUNK];
-            int n;
-            while ((n = src.read(buf)) > 0) {
-                out.writeInt(n);
-                out.write(buf, 0, n);
-                out.flush();
-            }
-        } catch (IOException e) {
-            error = "The file stopped reading halfway: " + path;
-        }
-        out.writeInt(0);
-        PrivProtocol.writeStatus(out, error);
-    }
 
-    private void doWrite(DataInputStream in, DataOutputStream out) throws IOException {
-        String path = in.readUTF();
-        if (!isSafeAbsolute(path)) {
-            // Still drain nothing — the client waits for the status
-            // before sending chunks, so it is safe to answer at once.
-            PrivProtocol.writeStatus(out, "That place cannot be written to.");
-            return;
-        }
-        File file = new File(path);
-        File parent = file.getParentFile();
-        OutputStream dst;
-        try {
-            if (parent != null && !parent.exists()) parent.mkdirs();
-            dst = new FileOutputStream(file);
-        } catch (IOException e) {
-            PrivProtocol.writeStatus(out, "The file could not be made: " + path);
-            return;
-        }
-        PrivProtocol.writeStatus(out, null);
-        String error = null;
-        try (OutputStream sink = dst) {
-            byte[] buf = new byte[PrivProtocol.CHUNK];
-            while (true) {
-                int len = in.readInt();
-                if (len == 0) break;
-                if (len < 0 || len > PrivProtocol.CHUNK) {
-                    throw new IOException("Bad chunk size.");
-                }
-                in.readFully(buf, 0, len);
-                sink.write(buf, 0, len);
-            }
-        } catch (IOException e) {
-            error = "The file stopped writing halfway: " + path;
-            try { file.delete(); } catch (Exception ignored) { }
-        }
-        PrivProtocol.writeStatus(out, error);
-    }
 
     /**
      * CMD_INSTALL: receive one app file as chunk frames, stage it
@@ -163,7 +76,8 @@ public final class PrivServer {
             PrivProtocol.writeStatus(out, "That file cannot be installed.");
             return;
         }
-        File staged = new File("/data/local/tmp", name);
+        File staged = new File("/data/local/tmp",
+                "cjhub-" + System.nanoTime() + "-" + name);
         OutputStream dst;
         try {
             dst = new FileOutputStream(staged);
@@ -254,59 +168,8 @@ public final class PrivServer {
         return !name.contains("/") && !name.contains("\\");
     }
 
-    private void doStat(DataInputStream in, DataOutputStream out) throws IOException {
-        String path = in.readUTF();
-        File file = new File(path);
-        PrivProtocol.writeStatus(out, null);
-        boolean exists = file.exists();
-        out.writeBoolean(exists);
-        if (exists) {
-            boolean isDir = file.isDirectory();
-            out.writeBoolean(isDir);
-            out.writeLong(isDir ? 0 : file.length());
-            out.writeLong(file.lastModified());
-        }
-        out.flush();
-    }
 
-    private void doMakeDirs(DataInputStream in, DataOutputStream out) throws IOException {
-        String path = in.readUTF();
-        if (!isSafeAbsolute(path)) {
-            PrivProtocol.writeStatus(out, "That folder cannot be made.");
-            return;
-        }
-        File dir = new File(path);
-        boolean ok = dir.isDirectory() || dir.mkdirs();
-        PrivProtocol.writeStatus(out, ok ? null : "The folder could not be made: " + path);
-    }
 
-    private void doDelete(DataInputStream in, DataOutputStream out) throws IOException {
-        String path = in.readUTF();
-        if (!isSafeAbsolute(path)) {
-            PrivProtocol.writeStatus(out, "That cannot be removed.");
-            return;
-        }
-        File file = new File(path);
-        boolean ok = !file.exists() || deleteRecursively(file);
-        PrivProtocol.writeStatus(out, ok ? null : "It could not be removed: " + path);
-    }
 
-    private static boolean deleteRecursively(File file) {
-        if (file.isDirectory()) {
-            File[] children = file.listFiles();
-            if (children != null) {
-                for (File child : children) deleteRecursively(child);
-            }
-        }
-        return file.delete();
-    }
 
-    /** Writes stay inside real storage paths: no parent steps. */
-    private static boolean isSafeAbsolute(String path) {
-        if (path == null || !path.startsWith("/")) return false;
-        for (String seg : path.split("/")) {
-            if (seg.equals("..")) return false;
-        }
-        return true;
-    }
 }
