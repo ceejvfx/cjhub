@@ -51,7 +51,7 @@ import java.util.Set;
 import rikka.shizuku.Shizuku;
 
 /**
- * ZiiJhay Hub: the front door for all of Carl's apps.
+ * CJ Hub: the front door for all of Carl's apps.
  *
  * Two tabs on a floating pill bar — Apps (the catalogue: every app,
  * what it is for, how to use it, Install / Open / Update) and
@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
 
     /** Where "Report a problem" and "Send feedback" both lead. */
     private static final String ISSUES_URL =
-            "https://github.com/ziijhayvfx/ziijhay-apps/issues";
+            "https://github.com/ceejvfx/ceejvfx-apps/issues";
 
     private enum Status {NOT_INSTALLED, INSTALLED, UPDATE}
 
@@ -668,10 +668,10 @@ public class MainActivity extends Activity {
         htexts.setOrientation(LinearLayout.VERTICAL);
         header.addView(htexts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView title = text("ZiiJhay Hub", 30, true, R.attr.appInk);
+        TextView title = text("CJ Hub", 30, true, R.attr.appInk);
         title.setTextColor(0xFFFFFFFF);
         htexts.addView(title);
-        TextView hsub = text("All of ZiiJhayy's apps in one place. Tap an app to see what it does, why it helps, and how to use it.",
+        TextView hsub = text("All of CJVFX's apps in one place. Tap an app to see what it does, why it helps, and how to use it.",
                 14, false, R.attr.appInk);
         hsub.setTextColor(0xE6FFFFFF);
         LinearLayout.LayoutParams hsp = new LinearLayout.LayoutParams(
@@ -1753,7 +1753,7 @@ public class MainActivity extends Activity {
 
         section("About");
         LinearLayout about = card();
-        about.addView(text("ZiiJhay Hub", 17, true, R.attr.appInk));
+        about.addView(text("CJ Hub", 17, true, R.attr.appInk));
         about.addView(softText("Version " + ownVersion()
                 + " · Every app in this Hub is made by the same developer.", 14, 4));
         View line = new View(this);
@@ -1764,7 +1764,7 @@ public class MainActivity extends Activity {
         llp.bottomMargin = dp(14);
         about.addView(line, llp);
         about.addView(text("Made by Carl Justine Dagohoy", 15, false, R.attr.appInk));
-        about.addView(softText("ZiiJhayy", 13, 2));
+        about.addView(softText("CJVFX", 13, 2));
         addSpaced(about, 8);
 
         section("Feedback");
@@ -1787,7 +1787,7 @@ public class MainActivity extends Activity {
      * The optional silent-install section. The switch is OFF by
      * default; turning it on reveals the two ways in (root,
      * Shizuku) with their live status lines and the two guides —
-     * the same setup ZiiJhayPack uses for its game folders,
+     * the same setup Pack by CJVFX uses for its game folders,
      * adapted to installing.
      */
     private void buildSilentSection() {
@@ -1923,7 +1923,7 @@ public class MainActivity extends Activity {
                     toast("Root is ready — installs can now skip the installer screen.");
                 } else {
                     showSilentGuide(false, "Root was not found on this phone. If it is "
-                            + "rooted, open your root app and make sure ZiiJhay Hub "
+                            + "rooted, open your root app and make sure CJ Hub "
                             + "is not blocked, then try again. Or use Shizuku — it "
                             + "needs no root.");
                 }
@@ -1993,11 +1993,11 @@ public class MainActivity extends Activity {
                 17, true, R.attr.appInk), fullWidth(10));
         g.addView(text(shizuku
                         ? "Shizuku is a free helper app. While it is running, it lets "
-                        + "ZiiJhay Hub install apps without the installer screen — "
+                        + "CJ Hub install apps without the installer screen — "
                         + "no root needed. You only need to start it again after the "
                         + "phone restarts."
                         : "If this phone is rooted — for example with Magisk — "
-                        + "ZiiJhay Hub can install apps directly, with no installer "
+                        + "CJ Hub can install apps directly, with no installer "
                         + "screen. Nothing else on your phone is changed.",
                 14, false, R.attr.appInkSoft), fullWidth(4));
 
@@ -2018,7 +2018,7 @@ public class MainActivity extends Activity {
                         + "tap \u201CAllow\u201D."
         } : new String[]{
                 "Tap \u201CRoot\u201D above.",
-                "Your root app will ask if ZiiJhay Hub may use root. On Magisk, the "
+                "Your root app will ask if CJ Hub may use root. On Magisk, the "
                         + "question pops up by itself.",
                 "Tap \u201CAllow\u201D (or \u201CGrant\u201D). If you do not want to be "
                         + "asked every time, choose the option that remembers your answer.",
@@ -2132,7 +2132,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.11";
+        return info != null ? info.versionName : "0.12";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the
@@ -2210,11 +2210,21 @@ public class MainActivity extends Activity {
         final File target = new File(dir, app.id + ".apk");
         final File part = new File(dir, app.id + ".apk.part");
         new Thread(() -> {
-            HttpURLConnection conn = null;
             boolean ok = false;
             String failReason = "The download did not finish. Check your connection and try again.";
+            // Primary download link first, then the catalogue's
+            // fallback link when it carries one (the account
+            // rename moves the files; either home may answer).
+            String[] urls = app.downloadUrlFallback != null
+                    && !app.downloadUrlFallback.trim().isEmpty()
+                    && !app.downloadUrlFallback.equals(app.downloadUrl)
+                    ? new String[]{app.downloadUrl, app.downloadUrlFallback}
+                    : new String[]{app.downloadUrl};
+            for (String url : urls) {
+            if (ok || downloadCancelled) break;
+            HttpURLConnection conn = null;
             try {
-                conn = (HttpURLConnection) new URL(app.downloadUrl).openConnection();
+                conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(30000);
                 int code = conn.getResponseCode();
@@ -2250,6 +2260,7 @@ public class MainActivity extends Activity {
                 if (part.exists()) part.delete();
             } finally {
                 if (conn != null) conn.disconnect();
+            }
             }
             // Safety check: when the catalogue publishes a SHA-256
             // fingerprint for this app, the downloaded file must
@@ -2344,7 +2355,7 @@ public class MainActivity extends Activity {
     /** Hands an app file (downloaded or picked) to the system installer. */
     private void launchInstaller(Uri uri) {
         if (!getPackageManager().canRequestPackageInstalls()) {
-            toast("Allow ZiiJhay Hub to install apps, then come back and tap Install again.");
+            toast("Allow CJ Hub to install apps, then come back and tap Install again.");
             Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + getPackageName()));
             try {

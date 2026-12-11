@@ -5,7 +5,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 
 /**
- * The wire protocol between ZiiJhay Hub and its privileged helper.
+ * The wire protocol between CJ Hub and its privileged helper.
  *
  * The Hub's "Install without prompts" mode needs help Android only
  * gives to a privileged process: installing an app file directly,
@@ -20,7 +20,7 @@ import java.io.IOException;
  * over a pair of byte streams. The app side speaks it through
  * {@link PrivClient}. The protocol is plain Java on purpose: the
  * exact same classes run in the app and in the helper processes.
- * (Ported from ZiiJhayPack, where the same pattern reaches game
+ * (Ported from Pack by CJVFX, where the same pattern reaches game
  * folders; the Hub's server also keeps the folder commands,
  * unused here, so the two stay one family design.)
  *

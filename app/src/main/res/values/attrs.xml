@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- ZiiJhayHub "Sky" theme colors, set by the light/dark themes.
-         Same identity as its sister apps, ZiiJhayHatch and
-         ZiiJhayPack. -->
+    <!-- CJ Hub "Sky" theme colors, set by the light/dark themes.
+         Same identity as its sister apps, Hatch by CJVFX and
+         Pack by CJVFX. -->
     <attr name="appBg" format="color" />
     <attr name="appSurface" format="color" />
     <attr name="appInk" format="color" />

@@ -14,7 +14,7 @@ import java.io.OutputStream;
  * transport provided (a root process's pipes, or Shizuku's pipes).
  *
  * Pure Java, like the rest of the protocol classes. (Ported from
- * ZiiJhayPack, whose client also lists, reads and writes game
+ * Pack by CJVFX, whose client also lists, reads and writes game
  * folders; the Hub's client carries only the conversation the Hub
  * needs — ping and install.)
  *

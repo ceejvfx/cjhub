@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
  * Pure Java — it runs inside the root helper process and inside
  * the Shizuku service process.
  *
- * Safety: this server only ever receives requests from ZiiJhay Hub
+ * Safety: this server only ever receives requests from CJ Hub
  * itself. As a second line of defence, writes and deletes refuse
  * any path containing a ".." step, and installs refuse any file
  * name that is not a plain "*.apk" name.

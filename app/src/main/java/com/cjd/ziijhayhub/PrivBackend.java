@@ -13,7 +13,7 @@ import java.io.InputStream;
  *
  * Both talk to a {@link PrivServer} through {@link PrivClient};
  * the install flow cannot tell the difference, which is the
- * point. (Ported from ZiiJhayPack, whose backend interface also
+ * point. (Ported from Pack by CJVFX, whose backend interface also
  * lists, reads and writes game folders. The Hub only ever needs
  * this one job, so its interface carries only this.)
  *

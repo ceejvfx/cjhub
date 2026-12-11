@@ -1,8 +1,8 @@
-# ZiiJhay Hub
+# CJ Hub
 
 The front door for all of Carl's apps. One small app that lists
-everything he has made — starting with **ZiiJhayHatch** and
-**ZiiJhayPack** — and gives each app a friendly page of its own:
+everything he has made — starting with **Hatch by CJVFX** and
+**Pack by CJVFX** — and gives each app a friendly page of its own:
 what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
@@ -10,7 +10,7 @@ tutorial**, and an **Install / Update / Open** button.
 - Version: 0.11
 ## What's new in 0.11
 
-- **ZiiJHayWake joins the family.** The seventh app in the
+- **Wake by CJVFX joins the family.** The seventh app in the
   catalogue — wake up at your stop — shows its own built-in
   C2 artwork (`ic_app_wake`, picked by `iconFor()` like her
   sisters) instead of the generic default tile.
@@ -24,7 +24,7 @@ tutorial**, and an **Install / Update / Open** button.
 
 ## What's new in 0.10
 
-- **ZiiJHayDupe gets her real icon.** The sixth app in the
+- **Dupe by CJVFX gets her real icon.** The sixth app in the
   catalogue now shows its own built-in C2 artwork
   (`ic_app_dupe`, picked by `iconFor()` like her sisters)
   instead of the generic default tile.
@@ -151,11 +151,14 @@ and the `downloadUrl`s pointing at those files. Paste the raw
 link to the JSON file into the Hub once, and from then on new
 apps and new versions appear in the Hub on their own.
 
-The Hub also carries a **built-in default link** —
-`https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json`
-— which the automatic update checks use when Settings has no
-link of its own; a link pasted in Settings always wins over the
-built-in one. That repository is published now, so the checks
+The Hub also carries **built-in default links** — primary
+`https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/catalogue.json`,
+with `https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json`
+as fallback — which the automatic update checks use when
+Settings has no link of its own; a link pasted in Settings
+always wins over the built-in ones. Each catalogue entry may
+also carry a `downloadUrlFallback`, tried when `downloadUrl`
+cannot be read. That repository is published now, so the checks
 run against its catalogue; if a check ever fails (offline, a
 dead link, a server error), it fails quietly and the Hub
 behaves exactly as before.
@@ -273,7 +276,7 @@ screen.
 - **Shizuku** — a helper service runs inside the free Shizuku
   app's shell process. Shizuku itself is never bundled; the
   Settings section carries the same step-by-step setup guide
-  ZiiJhayPack uses.
+  Pack by CJVFX uses.
 
 The Settings section shows each way's live status (Available /
 Ready / Needs setup / Not installed, "In use" on the picked
@@ -282,7 +285,7 @@ or the helper fails halfway — the Hub says why, plainly, and
 opens the normal installer instead, so nobody is ever stuck.
 "Install from a file" always uses the normal installer. The
 pattern (PrivAccess / PrivBackend / PrivProtocol) is ported
-from ZiiJhayPack, where it reaches game folders; here the
+from Pack by CJVFX, where it reaches game folders; here the
 backend interface carries only the one job: install.
 
 ## What the Hub does
@@ -349,10 +352,10 @@ backend interface carries only the one job: install.
   **Check for updates** (the manual full check, see "Checking
   by hand"), the app-list link, **Install without prompts**
   (off by default), About: "Made by Carl Justine Dagohoy" /
-  "ZiiJhayy", and **Send feedback**.
+  "CJVFX", and **Send feedback**.
 - **Feedback** — "Report a problem" on each app page and
   "Send feedback" in Settings both open the public issues page
-  (github.com/ziijhayvfx/ziijhay-apps/issues) in the browser, under
+  (github.com/ceejvfx/ceejvfx-apps/issues) in the browser, under
   the line *"Found a bug? Tell us what happened so it can be
   fixed."*
 - Same family look as the sister apps: Inter, iOS blue
@@ -380,7 +383,7 @@ backend interface carries only the one job: install.
   what the connection is used for.
 - `QUERY_ALL_PACKAGES` — so the Hub can see which of its apps
   are installed and at what version. **Google Play note:** like
-  ZiiJhayPack's, this permission needs a policy declaration on
+  Pack by CJVFX's, this permission needs a policy declaration on
   the Play Store; it is unproblematic for direct APK
   distribution, which is how these prototypes are shared.
 - `REQUEST_INSTALL_PACKAGES` — so the Hub can hand a downloaded
@@ -395,13 +398,13 @@ backend interface carries only the one job: install.
 
 ## Signing
 
-The Hub has its **own key**, different from ZiiJhayHatch's and
-ZiiJhayPack's, so all three install side by side and update
+The Hub has its **own key**, different from Hatch by CJVFX's and
+Pack by CJVFX's, so all three install side by side and update
 independently: `signing/ziijhayhub.keystore`, details in
 `signing/keystore-info.txt`. Keep it safe — every future Hub
 update must be signed with it.
 
-Signer (this build): CN=ZiiJhayHub, cert SHA-256
+Signer (this build): CN=CJHub, cert SHA-256
 `25:26:11:66:64:89:47:73:7A:AC:B4:CA:2F:B9:E6:5C:B6:F8:FA:95:
 C9:41:0E:B4:8C:3C:E6:5E:D8:E2:E0:95`.
 

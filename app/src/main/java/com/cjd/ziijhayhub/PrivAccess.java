@@ -21,7 +21,7 @@ import rikka.shizuku.Shizuku;
  *
  * Backends hold live helpers (a root process, a service binding),
  * so the connected one is cached here and dropped whenever it
- * breaks. (Adapted from ZiiJhayPack's PrivAccess, which tracks
+ * breaks. (Adapted from Pack by CJVFX's PrivAccess, which tracks
  * the same two modes for reaching game folders.)
  *
  * Android-only.

@@ -38,8 +38,8 @@ public class CatalogTestMain {
 
         CatalogApp hatch = catalog.byId("ziijhayhatch");
         CatalogApp pack = catalog.byId("ziijhaypack");
-        check(hatch != null, "ZiiJhayHatch entry found");
-        check(pack != null, "ZiiJhayPack entry found");
+        check(hatch != null, "Hatch by CJVFX entry found");
+        check(pack != null, "Pack by CJVFX entry found");
         if (hatch == null || pack == null) {
             System.out.println("RESULT: FAIL");
             System.exit(1);
@@ -109,7 +109,7 @@ public class CatalogTestMain {
         // absent rather than crashing.
         String withHub = "{\"catalogueVersion\":3,\"updated\":\"2026-12-05\",\"apps\":[{"
                 + "\"id\":\"ziijhayhub\",\"package\":\"com.cjd.ziijhayhub\","
-                + "\"name\":\"ZiiJhay Hub\",\"versionName\":\"0.3\",\"versionCode\":3,"
+                + "\"name\":\"CJ Hub\",\"versionName\":\"0.3\",\"versionCode\":3,"
                 + "\"video\":\"\"}]}";
         Catalog hc = Catalog.parse(withHub);
         CatalogApp self = null;

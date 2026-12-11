@@ -58,6 +58,13 @@ public final class CatalogStore {
      * exist yet, so checks against it fail silently for now.
      */
     public static final String DEFAULT_CATALOGUE_URL =
+            "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/catalogue.json";
+
+    /**
+     * The pre-rebrand home of the app list, tried whenever the
+     * primary link cannot be read (and no Settings link is set).
+     */
+    public static final String FALLBACK_CATALOGUE_URL =
             "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json";
 
     private CatalogStore() {
@@ -189,7 +196,21 @@ public final class CatalogStore {
      * here are meant to be swallowed quietly by the caller.
      */
     public static void fetchForUpdateCheck(Context ctx, final FetchCallback cb) {
-        fetchUrl(ctx, effectiveUrl(ctx), cb);
+        if (!remoteUrl(ctx).isEmpty()) {
+            fetchUrl(ctx, effectiveUrl(ctx), cb);
+            return;
+        }
+        fetchUrl(ctx, DEFAULT_CATALOGUE_URL, new FetchCallback() {
+            @Override
+            public void onFetched(Catalog catalog) {
+                cb.onFetched(catalog);
+            }
+
+            @Override
+            public void onFailed(String plainReason) {
+                fetchUrl(ctx, FALLBACK_CATALOGUE_URL, cb);
+            }
+        });
     }
 
     private static void fetchUrl(Context ctx, final String url, final FetchCallback cb) {

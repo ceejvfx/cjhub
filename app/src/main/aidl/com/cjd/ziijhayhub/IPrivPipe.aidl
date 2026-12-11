@@ -2,7 +2,7 @@ package com.cjd.ziijhayhub;
 
 import com.cjd.ziijhayhub.PrivPipeEnds;
 
-// The whole Shizuku surface of ZiiJhay Hub: connect() opens one
+// The whole Shizuku surface of CJ Hub: connect() opens one
 // PrivProtocol conversation over pipes (see PrivShizukuService).
 // Everything else — listing, reading, writing game folders —
 // travels over that conversation, so this interface never changes

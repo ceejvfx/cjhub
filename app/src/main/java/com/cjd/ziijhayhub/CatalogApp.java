@@ -27,6 +27,10 @@ public final class CatalogApp {
     public final long apkSizeBytes;
     public final String minAndroid;
     public final String downloadUrl;
+    /** Second download link, tried when downloadUrl cannot be
+     *  read (for example across the CJVFX account rename).
+     *  Optional: empty means no fallback. */
+    public final String downloadUrlFallback;
     public final String whatsNew;
     /** SHA-256 of the APK file, lowercase hex. Optional: empty
      *  means "no fingerprint published" and downloads are not
@@ -44,7 +48,8 @@ public final class CatalogApp {
     private CatalogApp(String id, String pkg, String name, String tagline,
                        String description, List<String> why, List<String> tutorial,
                        String versionName, long versionCode, long apkSizeBytes,
-                       String minAndroid, String downloadUrl, String whatsNew,
+                       String minAndroid, String downloadUrl, String downloadUrlFallback,
+                       String whatsNew,
                        String sha256, List<String> screenshots, String video) {
         this.id = id;
         this.pkg = pkg;
@@ -58,6 +63,7 @@ public final class CatalogApp {
         this.apkSizeBytes = apkSizeBytes;
         this.minAndroid = minAndroid;
         this.downloadUrl = downloadUrl;
+        this.downloadUrlFallback = downloadUrlFallback;
         this.whatsNew = whatsNew;
         this.sha256 = sha256;
         this.screenshots = screenshots;
@@ -78,6 +84,7 @@ public final class CatalogApp {
                 num(m.get("apkSizeBytes")),
                 str(m.get("minAndroid")),
                 str(m.get("downloadUrl")),
+                str(m.get("downloadUrlFallback")),
                 str(m.get("whatsNew")),
                 str(m.get("sha256")),
                 strList(m.get("screenshots")),
