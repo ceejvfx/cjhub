@@ -112,7 +112,7 @@ Each entry in `apps`:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Short unique name with no spaces (e.g. `"ziijhayhatch"`). Also names the downloaded file and picks the built-in icon for the two current apps; future apps get a plain Bo tile until the Hub learns their icon. |
+| `id` | Short unique name with no spaces (e.g. `"hatch"`). Also names the downloaded file and picks the built-in icon; an app without a built-in icon yet gets a plain default tile until the Hub learns its icon. |
 | `package` | The app's Android package name (e.g. `"com.cjd.spaceextract"`). This is how the Hub knows whether the app is on the phone, and which version. It must be exact. |
 | `name` | The app's display name. |
 | `tagline` | One short line under the name, in the list and on the detail page. |
@@ -153,7 +153,7 @@ apps and new versions appear in the Hub on their own.
 
 The Hub also carries **built-in default links** — primary
 `https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/catalogue.json`,
-with `https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json`
+with the pre-rebrand catalogue address
 as fallback — which the automatic update checks use when
 Settings has no link of its own; a link pasted in Settings
 always wins over the built-in ones. Each catalogue entry may
