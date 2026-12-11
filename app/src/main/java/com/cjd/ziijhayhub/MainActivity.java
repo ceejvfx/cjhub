@@ -1,16 +1,23 @@
 package com.cjd.ziijhayhub;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
+import android.app.usage.StorageStats;
+import android.app.usage.StorageStatsManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Matrix;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -45,7 +52,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import rikka.shizuku.Shizuku;
@@ -93,6 +102,7 @@ import rikka.shizuku.Shizuku;
  */
 public class MainActivity extends Activity {
 
+    static final String EXTRA_CHECK_UPDATES = "check_updates";
     private static final int REQ_PICK_APK = 41;
     private static final int REQ_SHIZUKU_PERM = 913;
 
@@ -163,6 +173,13 @@ public class MainActivity extends Activity {
     private volatile boolean downloading;
     private volatile boolean downloadCancelled;
     private String downloadingId;
+    // Update-all queue: remaining apps, plus whether we are
+    // waiting for the user to come back from the installer
+    // screen before starting the next one (honest prompts:
+    // Android asks for each app, one at a time).
+    private final List<CatalogApp> updateQueue = new ArrayList<>();
+    private boolean queueAwaitingReturn;
+    private boolean queueActive;
     private ProgressBar dlBar;
     private TextView dlText;
     private Button dlPrimary;
@@ -183,6 +200,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        CrashReport.install(this);
         applyAppearance();
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
@@ -260,11 +278,69 @@ public class MainActivity extends Activity {
         // Every cold start tries for a fresh list right away —
         // not paced by the six-hour clock (see fetchFreshListSilently).
         fetchFreshListSilently();
+        maybeShowWhatsNew();
+        handleCheckUpdatesIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleCheckUpdatesIntent(intent);
+    }
+
+    /** QS tile tap: open on the Apps tab and check right away. */
+    private void handleCheckUpdatesIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_CHECK_UPDATES, false)) return;
+        intent.removeExtra(EXTRA_CHECK_UPDATES);
+        onSettings = false;
+        showAppsPage(false);
+        toast("Checking for updates\u2026");
+        runManualUpdateCheck(line -> {
+            toast(line);
+            if (!downloading && detailApp == null && !onSettings) showAppsPage(false);
+        });
+    }
+
+    /** One what's-new dialog the first time a newer Hub opens. */
+    private void maybeShowWhatsNew() {
+        try {
+            PackageInfo info = installedInfo(getPackageName());
+            if (info == null) return;
+            long current = info.getLongVersionCode();
+            SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
+            long seen = prefs.getLong(CatalogStore.KEY_LAST_SEEN_VERSION, 0L);
+            if (seen >= current) return;
+            String body = "Dark mode (System, Light or Dark), accent colors and "
+                    + "haptics in Settings. Update all your apps in one queue, "
+                    + "see each app's size and storage, copy a crash report if "
+                    + "the Hub ever crashes, check for updates from a Quick "
+                    + "Settings tile, and optionally follow the beta channel. Works offline \u2014 online just makes it better (fresher updates).";
+            CatalogApp self = hubCatalogEntry();
+            if (self != null && self.versionCode == current
+                    && !self.whatsNew.isEmpty()) {
+                body = self.whatsNew;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("What's new in CJ Hub " + info.versionName)
+                    .setMessage(body)
+                    .setPositiveButton("Nice", (d, w) -> prefs.edit()
+                            .putLong(CatalogStore.KEY_LAST_SEEN_VERSION, current).apply())
+                    .setOnCancelListener(d -> prefs.edit()
+                            .putLong(CatalogStore.KEY_LAST_SEEN_VERSION, current).apply())
+                    .show();
+        } catch (Throwable ignored) { }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (queueAwaitingReturn && !downloading) {
+            queueAwaitingReturn = false;
+            // Back from the installer: whatever the user chose
+            // there, move on to the next app in the queue.
+            startNextQueuedUpdate();
+        }
         // Install states may have changed while the installer or
         // another app was open — refresh what is on screen.
         if (!downloading) {
@@ -356,7 +432,16 @@ public class MainActivity extends Activity {
             dark = night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         }
         setTheme(dark ? R.style.Theme_ZiiJhayHub_Dark : R.style.Theme_ZiiJhayHub_Light);
+        int accent = p.getInt(CatalogStore.KEY_ACCENT, 0);
+        int[] overlays = {0, R.style.Accent_Violet, R.style.Accent_Teal,
+                R.style.Accent_Pink, R.style.Accent_Orange, R.style.Accent_Green};
+        if (accent > 0 && accent < overlays.length) {
+            try { getTheme().applyStyle(overlays[accent], true); }
+            catch (Throwable ignored) { }
+        }
     }
+
+    private boolean betaOn() { return CatalogStore.betaOn(this); }
 
     // ------------------------------------------------------------------
     // Catalogue
@@ -395,7 +480,7 @@ public class MainActivity extends Activity {
     private Status statusOf(CatalogApp app) {
         PackageInfo info = installedInfo(app.pkg);
         if (info == null) return Status.NOT_INSTALLED;
-        return app.versionCode > info.getLongVersionCode()
+        return app.versionCodeFor(betaOn()) > info.getLongVersionCode()
                 ? Status.UPDATE : Status.INSTALLED;
     }
 
@@ -522,8 +607,8 @@ public class MainActivity extends Activity {
             return;
         }
         if (!isOnline()) {
-            cb.onManualCheckResult("Could not check for updates. "
-                    + "Check your connection and try again.");
+            cb.onManualCheckResult("You're offline, so no check was run. "
+                    + "The Hub works offline; online just makes updates fresher.");
             return;
         }
         manualCheckRunning = true;
@@ -617,20 +702,20 @@ public class MainActivity extends Activity {
      */
     private boolean updatePromptWanted(CatalogApp app) {
         return statusOf(app) == Status.UPDATE
-                && app.versionCode > CatalogStore.skippedVersion(this, app.pkg);
+                && app.versionCodeFor(betaOn()) > CatalogStore.skippedVersion(this, app.pkg);
     }
 
     private View updateCard(final CatalogApp app) {
         LinearLayout c = card();
-        c.addView(text("Update found — " + app.name + " v" + app.versionName,
+        c.addView(text("Update found — " + app.name + " v" + app.versionNameFor(betaOn()) + (app.useBeta(betaOn()) ? " (beta)" : ""),
                 16, true, R.attr.appInk));
-        if (!app.whatsNew.isEmpty()) {
+        if (!app.whatsNewFor(betaOn()).isEmpty()) {
             TextView label = text("What's new", 13, true, R.attr.appAccent);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(10);
             c.addView(label, lp);
-            TextView body = text(app.whatsNew, 14.5f, false, R.attr.appInk);
+            TextView body = text(app.whatsNewFor(betaOn()), 14.5f, false, R.attr.appInk);
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             bp.topMargin = dp(3);
@@ -670,8 +755,8 @@ public class MainActivity extends Activity {
     }
 
     private void onUpdateSkip(final CatalogApp app) {
-        CatalogStore.setSkippedVersion(this, app.pkg, app.versionCode);
-        toast("Skipped — " + app.name + " v" + app.versionName
+        CatalogStore.setSkippedVersion(this, app.pkg, app.versionCodeFor(betaOn()));
+        toast("Skipped — " + app.name + " v" + app.versionNameFor(betaOn())
                 + " will not pop up again. The update stays in the list.");
         if (detailApp != null) {
             showDetailPage(detailApp, false);
@@ -721,6 +806,16 @@ public class MainActivity extends Activity {
         header.addView(m, new LinearLayout.LayoutParams(dp(112), dp(112)));
         mascot = m;
 
+        // Offline-first, said plainly and once: everything here
+        // works with no connection (bundled/cached catalogue and
+        // icons); being online only makes the list fresher.
+        TextView netLine = softText(isOnline()
+                ? "Online: fresher updates \u00b7 Works offline \u2014 online just makes it better"
+                : "Works offline \u2014 online just makes it better (fresher updates)",
+                12.5f, 10);
+        netLine.setGravity(Gravity.CENTER);
+        contentRoot.addView(netLine);
+
         int updates = updateCount();
         if (updates > 0) {
             LinearLayout banner = card();
@@ -730,12 +825,39 @@ public class MainActivity extends Activity {
                             : "Updates are ready for " + updates + " of your apps.",
                     15, true, R.attr.appWarnInk);
             banner.addView(b);
-            TextView b2 = text("Open the app below and tap Update.",
+            TextView b2 = text(queueActive
+                            ? "Updating all: " + updateQueue.size()
+                                    + " still in the queue. Android asks you to "
+                                    + "confirm each install, one at a time."
+                            : "Tap Update all, or open an app below and tap Update. "
+                                    + "Android still asks you to confirm each install.",
                     14, false, R.attr.appWarnInk);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(4);
             banner.addView(b2, lp);
+            Button all = new Button(this);
+            all.setAllCaps(false);
+            all.setTextSize(15);
+            all.setBackgroundResource(R.drawable.btn_primary);
+            all.setTextColor(attrColor(R.attr.appAccentInk));
+            if (queueActive) {
+                all.setText("Stop updating all");
+                all.setOnClickListener(v -> {
+                    updateQueue.clear();
+                    queueActive = false;
+                    queueAwaitingReturn = false;
+                    toast("Stopped. Apps already updated stay updated.");
+                    showAppsPage(false);
+                });
+            } else {
+                all.setText("Update all (" + updates + ")");
+                all.setOnClickListener(v -> startUpdateAll());
+            }
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            alp.topMargin = dp(12);
+            banner.addView(all, alp);
             addSpaced(banner, 10);
         }
 
@@ -948,12 +1070,12 @@ public class MainActivity extends Activity {
         String statusLine;
         switch (status) {
             case UPDATE:
-                statusLine = "Update available — version " + app.versionName
+                statusLine = "Update available — version " + app.versionNameFor(betaOn()) + (app.useBeta(betaOn()) ? " (beta)" : "")
                         + " (you have " + (installed != null ? installed.versionName : "?") + ")";
                 break;
             case INSTALLED:
                 statusLine = "Installed — version "
-                        + (installed != null ? installed.versionName : app.versionName);
+                        + (installed != null ? installed.versionName : app.versionNameFor(betaOn()));
                 break;
             default:
                 statusLine = "Not installed yet";
@@ -988,7 +1110,7 @@ public class MainActivity extends Activity {
             primary.setOnClickListener(v -> openApp(app));
         } else {
             primary.setText(status == Status.UPDATE
-                    ? "Update to version " + app.versionName : "Install");
+                    ? "Update to version " + app.versionNameFor(betaOn()) : "Install");
             primary.setOnClickListener(v -> onInstallTapped(app));
         }
 
@@ -1119,17 +1241,21 @@ public class MainActivity extends Activity {
             addSpaced(steps, 8);
         }
 
-        if (!app.whatsNew.isEmpty()) {
-            section("What's new in version " + app.versionName);
-            bodyCard(app.whatsNew);
+        if (!app.whatsNewFor(betaOn()).isEmpty()) {
+            section("What's new in version " + app.versionNameFor(betaOn())
+                    + (app.useBeta(betaOn()) ? " (beta)" : ""));
+            bodyCard(app.whatsNewFor(betaOn()));
         }
 
         section("Details");
         LinearLayout details = card();
-        details.addView(detailRow("Version", app.versionName));
-        if (app.apkSizeBytes > 0) {
-            details.addView(detailRow("Download size", formatBytes(app.apkSizeBytes)));
+        details.addView(detailRow("Version", app.versionNameFor(betaOn())
+                + (app.useBeta(betaOn()) ? " (beta channel)" : "")));
+        if (app.apkSizeFor(betaOn()) > 0) {
+            details.addView(detailRow("Download size (APK)",
+                    formatBytes(app.apkSizeFor(betaOn()))));
         }
+        addStorageRows(details, app);
         if (!app.minAndroid.isEmpty()) {
             details.addView(detailRow("Needs", "Android " + app.minAndroid + " or newer"));
         }
@@ -1153,6 +1279,112 @@ public class MainActivity extends Activity {
         contentRoot.addView(bye);
 
         finishPage(animate);
+    }
+
+    /** Sizes/storage rows for the Details card + cache actions.
+     *  Installed size comes from the app's own APK files; data and
+     *  cache sizes come from StorageStatsManager when Android
+     *  allows reading them (it often requires usage access for
+     *  other apps — then we say so instead of guessing). Cache
+     *  clearing: the Hub can clear only its own cache directly;
+     *  for other apps the honest route is their App info page. */
+    private void addStorageRows(LinearLayout details, final CatalogApp app) {
+        try {
+            PackageInfo info = installedInfo(app.pkg);
+            if (info != null && info.applicationInfo != null) {
+                ApplicationInfo ai = info.applicationInfo;
+                long installed = fileSize(ai.sourceDir);
+                if (ai.splitSourceDirs != null) {
+                    for (String s : ai.splitSourceDirs) installed += fileSize(s);
+                }
+                if (installed > 0) {
+                    details.addView(detailRow("Installed size", formatBytes(installed)));
+                }
+                long[] stats = storageStats(app.pkg, ai.uid);
+                if (stats != null) {
+                    details.addView(detailRow("App data", formatBytes(stats[0])));
+                    details.addView(detailRow("Cache", formatBytes(stats[1])));
+                } else if (!app.pkg.equals(getPackageName())) {
+                    details.addView(detailRow("Data & cache",
+                            "Not readable without usage access"));
+                }
+            }
+            File downloaded = new File(ApkProvider.downloadDir(this), app.id + ".apk");
+            if (downloaded.isFile()) {
+                details.addView(detailRow("Downloaded APK on phone",
+                        formatBytes(downloaded.length())));
+            }
+        } catch (Throwable ignored) { }
+        if (installedInfo(app.pkg) != null) {
+            boolean own = app.pkg.equals(getPackageName());
+            Button clear = softButton(own ? "Clear Hub cache" : "Clear cache (opens App info)");
+            clear.setOnClickListener(v -> {
+                if (own) {
+                    long freed = clearOwnCache();
+                    toast(freed > 0 ? "Cleared " + formatBytes(freed) + " of cache."
+                            : "Cache is already empty.");
+                    showDetailPage(app, false);
+                } else {
+                    toast("Tap Storage, then Clear cache.");
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + app.pkg)));
+                    } catch (Throwable e) {
+                        toast("App info could not be opened.");
+                    }
+                }
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.topMargin = dp(12);
+            details.addView(clear, clp);
+        }
+    }
+
+    private static long fileSize(String path) {
+        try { return path == null ? 0 : new File(path).length(); }
+        catch (Throwable e) { return 0; }
+    }
+
+    /** {dataBytes, cacheBytes} or null when Android won't say. */
+    private long[] storageStats(String pkg, int uid) {
+        try {
+            StorageStatsManager sm = (StorageStatsManager)
+                    getSystemService(Context.STORAGE_STATS_SERVICE);
+            if (sm == null) return null;
+            StorageStats s = sm.queryStatsForPackage(
+                    android.os.storage.StorageManager.UUID_DEFAULT, pkg,
+                    android.os.Process.myUserHandle());
+            return new long[]{s.getDataBytes(), s.getCacheBytes()};
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private long clearOwnCache() {
+        long freed = 0;
+        try {
+            freed += deleteTree(getCacheDir());
+            File ext = getExternalCacheDir();
+            if (ext != null) freed += deleteTree(ext);
+        } catch (Throwable ignored) { }
+        return freed;
+    }
+
+    private static long deleteTree(File f) {
+        long freed = 0;
+        try {
+            if (f == null || !f.exists()) return 0;
+            if (f.isDirectory()) {
+                File[] kids = f.listFiles();
+                if (kids != null) for (File k : kids) freed += deleteTree(k);
+                return freed;
+            }
+            long len = f.length();
+            return f.delete() ? len : 0;
+        } catch (Throwable e) {
+            return freed;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1698,7 +1930,7 @@ public class MainActivity extends Activity {
         seg.setPadding(dp(3), dp(3), dp(3), dp(3));
         SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
         int mode = prefs.getInt(CatalogStore.KEY_APPEARANCE, 0);
-        String[] labels = {"Automatic", "Light", "Dark"};
+        String[] labels = {"System", "Light", "Dark"};
         for (int i = 0; i < labels.length; i++) {
             final int which = i;
             TextView t = new TextView(this);
@@ -1723,6 +1955,56 @@ public class MainActivity extends Activity {
         }
         addSpaced(seg, 8);
 
+        section("Accent color");
+        LinearLayout accentCard = card();
+        String[] accentNames = {"Blue", "Violet", "Teal", "Pink", "Orange", "Green"};
+        int[] accentColors = {0xFF007AFF, 0xFF7D4CDB, 0xFF00897B,
+                0xFFD6336C, 0xFFE8590C, 0xFF2B8A3E};
+        int accentNow = prefs.getInt(CatalogStore.KEY_ACCENT, 0);
+        LinearLayout swatches = new LinearLayout(this);
+        swatches.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < accentNames.length; i++) {
+            final int which = i;
+            TextView sw = new TextView(this);
+            sw.setText(i == accentNow ? "\u2713" : "");
+            sw.setTextColor(0xFFFFFFFF);
+            sw.setTypeface(Typeface.DEFAULT_BOLD);
+            sw.setGravity(Gravity.CENTER);
+            sw.setContentDescription(accentNames[i]);
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(accentColors[i]);
+            if (i == accentNow) circle.setStroke(dp(3), attrColor(R.attr.appInk));
+            sw.setBackground(circle);
+            sw.setClickable(true);
+            LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(dp(42), dp(42));
+            if (i > 0) swp.leftMargin = dp(10);
+            sw.setOnClickListener(v -> {
+                prefs.edit().putInt(CatalogStore.KEY_ACCENT, which).apply();
+                recreate();
+            });
+            swatches.addView(sw, swp);
+        }
+        accentCard.addView(swatches);
+        accentCard.addView(softText("Now: " + accentNames[Math.max(0,
+                Math.min(accentNow, accentNames.length - 1))]
+                + ". Buttons, links and highlights follow it, in light and dark.", 13.5f, 10));
+        addSpaced(accentCard, 8);
+
+        section("Feel");
+        LinearLayout feel = card();
+        feel.addView(toggleRow("Haptics",
+                "A small vibration when you tap buttons and rows.",
+                CatalogStore.KEY_HAPTICS, true, null));
+        feel.addView(toggleRow("Beta channel",
+                "Offer beta builds when the app list publishes one for an app. "
+                        + "Apps without a beta simply stay on the stable version. "
+                        + "Betas can be rough \u2014 that is the point of them.",
+                CatalogStore.KEY_BETA, false,
+                () -> { reloadCatalog(); toast(betaOn()
+                        ? "Beta channel on." : "Beta channel off \u2014 stable versions."); }));
+        addSpaced(feel, 8);
+
         section("Updates");
         LinearLayout updatesCard = card();
         updatesCard.addView(text("Check right now whether a newer version of any "
@@ -1741,6 +2023,15 @@ public class MainActivity extends Activity {
             });
         });
         updatesCard.addView(updCheck, fullWidth(10));
+        int pending = updateCount();
+        if (pending > 0 && !queueActive) {
+            Button allBtn = softButton("Update all (" + pending + ")");
+            allBtn.setOnClickListener(v -> startUpdateAll());
+            updatesCard.addView(allBtn, fullWidth(8));
+            updatesCard.addView(softText("Downloads and installs each outdated app "
+                    + "in turn. Android still asks you to confirm every install, "
+                    + "unless Install without prompts is set up below.", 13.5f, 8));
+        }
         updatesCard.addView(updStatus);
         updateCheckStatus = updStatus;
         updateCheckButton = updCheck;
@@ -1800,6 +2091,56 @@ public class MainActivity extends Activity {
 
         buildSilentSection();
 
+        section("Crash report");
+        LinearLayout crash = card();
+        final String report = CrashReport.read(this);
+        if (report == null) {
+            crash.addView(text("No crash report stored. If the Hub ever crashes, "
+                    + "the report is kept here on this phone only \u2014 nothing is "
+                    + "sent anywhere unless you copy or share it yourself.",
+                    14, false, R.attr.appInkSoft));
+        } else {
+            crash.addView(text("The Hub crashed at some point and kept this report "
+                    + "on this phone. Nothing was sent. Copy or share it if you "
+                    + "want it looked at.", 14, false, R.attr.appInkSoft));
+            String preview = report.length() > 600
+                    ? report.substring(0, 600) + "\u2026" : report;
+            crash.addView(softText(preview, 12.5f, 10));
+            Button copy = softButton("Copy crash report");
+            copy.setOnClickListener(v -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager)
+                            getSystemService(Context.CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(ClipData.newPlainText("CJ Hub crash report", report));
+                    toast("Crash report copied.");
+                } catch (Throwable e) {
+                    toast("Copy did not work on this phone.");
+                }
+            });
+            crash.addView(copy, fullWidth(10));
+            Button share = softButton("Share crash report");
+            share.setOnClickListener(v -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "CJ Hub crash report");
+                    send.putExtra(Intent.EXTRA_TEXT, report);
+                    startActivity(Intent.createChooser(send, "Share crash report"));
+                } catch (Throwable e) {
+                    toast("No app to share with was found.");
+                }
+            });
+            crash.addView(share, fullWidth(8));
+            Button clearCrash = softButton("Clear crash report");
+            clearCrash.setOnClickListener(v -> {
+                CrashReport.clear(this);
+                toast("Crash report cleared.");
+                showSettingsPage(false);
+            });
+            crash.addView(clearCrash, fullWidth(8));
+        }
+        addSpaced(crash, 8);
+
         section("About");
         LinearLayout about = card();
         about.addView(text("CJ Hub", 17, true, R.attr.appInk));
@@ -1839,6 +2180,36 @@ public class MainActivity extends Activity {
      * the same setup Pack by CJVFX uses for its game folders,
      * adapted to installing.
      */
+    private View toggleRow(String title, String sub, final String key,
+                           boolean def, final Runnable after) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(text(title, 15.5f, true, R.attr.appInk));
+        texts.addView(softText(sub, 13.5f, 3));
+        row.addView(texts, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Switch sw = new Switch(this);
+        SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
+        sw.setChecked(prefs.getBoolean(key, def));
+        sw.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(key, on).apply();
+            if (after != null) after.run();
+        });
+        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        swp.leftMargin = dp(12);
+        row.addView(sw, swp);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.topMargin = dp(6);
+        rp.bottomMargin = dp(6);
+        row.setLayoutParams(rp);
+        return row;
+    }
+
     private void buildSilentSection() {
         section("Install without prompts");
         LinearLayout silent = card();
@@ -2181,7 +2552,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.15";
+        return info != null ? info.versionName : "0.16";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the
@@ -2209,6 +2580,55 @@ public class MainActivity extends Activity {
     // Install / open
     // ------------------------------------------------------------------
 
+    /** Queue every outdated app (Hub itself last, since updating
+     *  it restarts the Hub) and work through them one at a time. */
+    private void startUpdateAll() {
+        if (queueActive || downloading) {
+            toast("An update is already running \u2014 one at a time.");
+            return;
+        }
+        updateQueue.clear();
+        CatalogApp self = null;
+        for (CatalogApp app : catalog.apps) {
+            if (statusOf(app) != Status.UPDATE) continue;
+            if (app.downloadUrlFor(betaOn()).trim().isEmpty()) continue;
+            if (app.pkg.equals(getPackageName())) self = app;
+            else updateQueue.add(app);
+        }
+        if (self != null) updateQueue.add(self);
+        if (updateQueue.isEmpty()) {
+            toast("Everything is up to date.");
+            return;
+        }
+        queueActive = true;
+        toast("Updating " + updateQueue.size()
+                + (updateQueue.size() == 1 ? " app" : " apps")
+                + " \u2014 Android will ask you to confirm each install.");
+        startNextQueuedUpdate();
+    }
+
+    private void startNextQueuedUpdate() {
+        if (!queueActive) return;
+        while (!updateQueue.isEmpty()) {
+            CatalogApp next = updateQueue.remove(0);
+            if (statusOf(next) != Status.UPDATE) continue; // already done
+            if (detailApp == null || !detailApp.id.equals(next.id)) {
+                showDetailPage(next, true);
+            }
+            onInstallTapped(next);
+            if (!downloading) {
+                // No download started (e.g. link vanished): keep going.
+                continue;
+            }
+            return;
+        }
+        queueActive = false;
+        queueAwaitingReturn = false;
+        toast("Update all finished. Anything you skipped at the "
+                + "installer stays in the list.");
+        if (!onSettings && detailApp == null) showAppsPage(false);
+    }
+
     private void openApp(CatalogApp app) {
         Intent intent = getPackageManager().getLaunchIntentForPackage(app.pkg);
         if (intent == null) {
@@ -2227,7 +2647,14 @@ public class MainActivity extends Activity {
             toast("Another download is already running — one at a time.");
             return;
         }
-        if (app.downloadUrl == null || app.downloadUrl.trim().isEmpty()) {
+        if (!isOnline()) {
+            toast("You're offline. Browsing works offline; downloading "
+                    + app.name + " needs a connection \u2014 or use "
+                    + "\u201CInstall from a file\u201D if you already have it.");
+            if (queueActive) startNextQueuedUpdate();
+            return;
+        }
+        if (app.downloadUrlFor(betaOn()).trim().isEmpty()) {
             if (dlPrimary != null && dlPrimary.getTag() instanceof View) {
                 View note = (View) dlPrimary.getTag();
                 note.setVisibility(View.VISIBLE);
@@ -2278,11 +2705,13 @@ public class MainActivity extends Activity {
             // the catalogue publishes one — before anything
             // installs it; a link that fails hands over to the
             // next instead of giving up.
-            String[] urls = app.downloadUrlFallback != null
-                    && !app.downloadUrlFallback.trim().isEmpty()
-                    && !app.downloadUrlFallback.equals(app.downloadUrl)
-                    ? new String[]{app.downloadUrl, app.downloadUrlFallback}
-                    : new String[]{app.downloadUrl};
+            String mainUrl = app.downloadUrlFor(betaOn());
+            String fallbackUrl = app.downloadFallbackFor(betaOn());
+            String[] urls = fallbackUrl != null
+                    && !fallbackUrl.trim().isEmpty()
+                    && !fallbackUrl.equals(mainUrl)
+                    ? new String[]{mainUrl, fallbackUrl}
+                    : new String[]{mainUrl};
             for (String url : urls) {
                 if (ok || downloadCancelled) break;
                 HttpURLConnection conn = null;
@@ -2296,7 +2725,7 @@ public class MainActivity extends Activity {
                         continue;
                     }
                     long declared = conn.getContentLengthLong();
-                    long total = declared > 0 ? declared : app.apkSizeBytes;
+                    long total = declared > 0 ? declared : app.apkSizeFor(betaOn());
                     long done = 0;
                     int lastPct = -1;
                     try (InputStream in = conn.getInputStream();
@@ -2330,7 +2759,7 @@ public class MainActivity extends Activity {
                     // however politely it ended: the byte count
                     // must match what the server declared (or the
                     // catalogue's published size when it did not).
-                    long expected = declared > 0 ? declared : app.apkSizeBytes;
+                    long expected = declared > 0 ? declared : app.apkSizeFor(betaOn());
                     if (done <= 0 || (expected > 0 && done != expected)) {
                         part.delete();
                         failReason = "The download did not finish. Check your connection and try again.";
@@ -2345,13 +2774,13 @@ public class MainActivity extends Activity {
                     // a SHA-256 fingerprint, the file must match
                     // it. A mismatch deletes this copy and tries
                     // the next link; nothing installs from it.
-                    if (app.sha256 != null && !app.sha256.trim().isEmpty()) {
+                    if (!app.sha256For(betaOn()).trim().isEmpty()) {
                         runOnUiThread(() -> {
                             if (dlText != null) dlText.setText("Checking the downloaded file…");
                         });
                         String actual = sha256Hex(target);
                         if (actual == null
-                                || !actual.equalsIgnoreCase(app.sha256.trim())) {
+                                || !actual.equalsIgnoreCase(app.sha256For(betaOn()).trim())) {
                             target.delete();
                             checkPassed = false;
                             continue;
@@ -2407,6 +2836,7 @@ public class MainActivity extends Activity {
                     showDetailPage(app, false);
                 }
                 if (!success) {
+                    if (queueActive) startNextQueuedUpdate();
                     if (!passed) {
                         toast("The downloaded file did not pass its safety check, "
                                 + "so it was not installed. Please try again.");
@@ -2417,12 +2847,14 @@ public class MainActivity extends Activity {
                 }
                 if (silentOk) {
                     toast(app.name + " is installed and ready.");
+                    if (queueActive) startNextQueuedUpdate();
                     return;
                 }
                 if (silentFail != null) {
                     toast("Installing without prompts did not work: " + silentFail
                             + " The normal installer opens instead.");
                 }
+                if (queueActive) queueAwaitingReturn = true;
                 launchInstaller(ApkProvider.uriFor(MainActivity.this, target));
             });
           } catch (Throwable e) {
@@ -2435,6 +2867,7 @@ public class MainActivity extends Activity {
                     showDetailPage(app, false);
                 }
                 toast("The download did not finish. Check your connection and try again.");
+                if (queueActive) startNextQueuedUpdate();
             });
           }
         }, "hub-download").start();
@@ -2507,6 +2940,7 @@ public class MainActivity extends Activity {
             } else {
                 UiAnim.fadeIn(contentRoot);
             }
+            UiAnim.staggerChildren(contentRoot);
         }
         navFromRight = false;
     }

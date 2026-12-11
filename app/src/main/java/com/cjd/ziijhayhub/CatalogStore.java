@@ -44,6 +44,19 @@ public final class CatalogStore {
     public static final String KEY_REMOTE_URL = "remote_catalogue_url";
     public static final String KEY_APPEARANCE = "appearance";
     public static final String KEY_LAST_UPDATE_CHECK = "last_update_check_ms";
+    public static final String KEY_HAPTICS = "haptics";
+    public static final String KEY_ACCENT = "accent";
+    public static final String KEY_BETA = "beta_channel";
+    public static final String KEY_LAST_SEEN_VERSION = "last_seen_version_code";
+
+    public static boolean hapticsOn(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_HAPTICS, true);
+    }
+    public static boolean betaOn(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_BETA, false);
+    }
 
     private static final String KEY_SKIPPED_PREFIX = "skipped_update_";
     private static final String KEY_SEEN_APP_IDS = "seen_app_ids";

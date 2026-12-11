@@ -174,6 +174,31 @@ public class CatalogTestMain {
         check(shrunk.seen.contains("ktaskzj"),
                 "the seen set remembers an app that left the list");
 
+        // Beta channel: an entry with a "beta" object offers it only
+        // when beta is on; without one, beta falls back to stable.
+        String betaJson = "{\"apps\":[{\"id\":\"a\",\"package\":\"com.cjd.a\","
+                + "\"versionName\":\"1.0\",\"versionCode\":10,"
+                + "\"downloadUrl\":\"https://example.invalid/stable.apk\","
+                + "\"sha256\":\"" + "b".repeat(64) + "\","
+                + "\"beta\":{\"versionName\":\"1.1-beta\",\"versionCode\":11,"
+                + "\"apkSizeBytes\":999,\"downloadUrl\":\"https://example.invalid/beta.apk\","
+                + "\"whatsNew\":\"Beta notes.\",\"sha256\":\"" + "c".repeat(64) + "\"}},"
+                + "{\"id\":\"b\",\"package\":\"com.cjd.b\",\"versionName\":\"2.0\","
+                + "\"versionCode\":20,\"downloadUrl\":\"https://example.invalid/b.apk\"}]}";
+        Catalog bc = Catalog.parse(betaJson);
+        CatalogApp ba = bc.byId("a");
+        CatalogApp bb = bc.byId("b");
+        check(ba != null && ba.hasBeta() && ba.versionCodeFor(true) == 11
+                && ba.versionCodeFor(false) == 10
+                && ba.downloadUrlFor(true).endsWith("beta.apk")
+                && ba.downloadUrlFor(false).endsWith("stable.apk")
+                && "Beta notes.".equals(ba.whatsNewFor(true))
+                && ba.apkSizeFor(true) == 999,
+                "beta entry is used only when the beta channel is on");
+        check(bb != null && !bb.hasBeta() && bb.versionCodeFor(true) == 20
+                && bb.downloadUrlFor(true).endsWith("b.apk"),
+                "an app with no beta falls back to stable");
+
         System.out.println(failures == 0 ? "RESULT: PASS" : "RESULT: FAIL (" + failures + ")");
         if (failures > 0) System.exit(1);
     }

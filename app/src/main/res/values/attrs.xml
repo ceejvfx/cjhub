@@ -18,4 +18,6 @@
     <attr name="appFrost" format="color" />
     <attr name="appSegTrack" format="color" />
     <attr name="appSegSelected" format="color" />
+    <attr name="appAccentLight" format="color" />
+    <attr name="appAccentDeep" format="color" />
 </resources>

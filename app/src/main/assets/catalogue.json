@@ -4,7 +4,7 @@
       "apkSizeBytes": 520099,
       "description": "Hatch by CJVFX opens ZIP files on phones that are almost out of space. A normal extractor needs room for the ZIP and for everything inside it, all at the same time. Hatch by CJVFX works the other way: as each file comes out and is checked, the ZIP itself gets smaller, so the space is freed while it works. When it is done, the ZIP is used up and all of its files are on your phone.",
       "downloadUrl": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/hatch-v0.7/Hatch.apk",
-      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/hatch.png",
+      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/hatch-v2.png",
       "id": "ziijhayhatch",
       "minAndroid": "8.0",
       "name": "Hatch by CJVFX",
@@ -39,7 +39,7 @@
       "apkSizeBytes": 520103,
       "description": "Pack by CJVFX takes a game's files — the big folders inside Android/data and Android/obb — and squeezes them into one pack file. You can share that pack with a friend or keep it as your own backup. On the other phone, Pack by CJVFX puts the files back in the right folders and checks every single one, so nobody has to download the whole game again.",
       "downloadUrl": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/pack-v0.7/Pack.apk",
-      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/pack.png",
+      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/pack-v2.png",
       "id": "ziijhaypack",
       "minAndroid": "8.0",
       "name": "Pack by CJVFX",
@@ -75,10 +75,10 @@
       ]
     },
     {
-      "apkSizeBytes": 0,
+      "apkSizeBytes": 557983,
       "description": "CJ Hub is the front door for all of CJVFX's apps. It lists every app he has made, explains what each one is for in simple words, shows a step-by-step guide for each, and keeps them up to date — when a newer version of an app comes out, the Hub shows you what is new and offers the update.",
-      "downloadUrl": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/hub-v0.13/CJHub.apk",
-      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/cjhub.png",
+      "downloadUrl": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/hub-v0.14/CJHub.apk",
+      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/cjhub-v2.png",
       "id": "ziijhayhub",
       "minAndroid": "8.0",
       "name": "CJ Hub",
@@ -89,7 +89,7 @@
         "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/images/screenshots/hub-3.png",
         "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/images/screenshots/hub-4.png"
       ],
-      "sha256": "",
+      "sha256": "6cf7eec1b40058be8a23e8946d6322605685dabad676caf9c4d510c64f206530",
       "tagline": "All of CJVFX's apps in one place.",
       "tutorial": [
         "Open CJ Hub and browse the app list.",
@@ -97,10 +97,10 @@
         "Tap Install to download the app, or Open if you already have it.",
         "When an update is ready, the app shows an Update found card — tap Download and install, or Skip for now."
       ],
-      "versionCode": 13,
-      "versionName": "0.13",
+      "versionCode": 14,
+      "versionName": "0.14",
       "video": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/hub-v0.12/CJHub_Ad.mp4",
-      "whatsNew": "New icon: the family's mini mascot now stars on your home screen. K-Task joins the family as K-Task by CJVFX, and Hatch, Pack, Dupe and K-Task all got matching mini-mascot icons.",
+      "whatsNew": "Fixed stale app icons: K-Task, Hatch, Pack, Dupe and CJ Hub now show their new mini-mascot icons everywhere in the Hub. Same app otherwise — your settings stay.",
       "why": [
         "One small app to install, and every CJVFX app is inside: what it does, why you need it, and how to use it.",
         "Updates in one place: the Hub checks for newer versions and shows the What's new notes before you download.",
@@ -111,7 +111,7 @@
       "apkSizeBytes": 487284,
       "description": "K-Task by CJVFX puts the apps you pick to sleep: tap Hibernate, and they stop completely — no background work, no battery drain — until you open them again. Every app carries a plain label — Recommended, No need to hibernate, or Hibernated — so you can see at a glance which apps are worth sleeping. It works three ways: with Root, with Shizuku, or with No root at all, where it taps Force stop on each app's own settings page for you, one app at a time.",
       "downloadUrl": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/ktask-v0.8/KTask.apk",
-      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/ktask.png",
+      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/ktask-v2.png",
       "id": "ktaskzj",
       "minAndroid": "8.0",
       "name": "K-Task by CJVFX",
@@ -177,7 +177,7 @@
       "apkSizeBytes": 504107,
       "description": "Dupe by CJVFX finds copies of the same file on your phone — even when one is called \"1. Example.mp3\" and the other \"Example.mp3\" — and removes the extra copies safely. Only exact copies count: the size, the contents and the name must match, so different songs that share a name are never marked, and identical contents under different names (icon packs, app assets) are left alone. A Clean names tab also removes track numbers and copy marks from many file names at once, with a preview before anything changes.",
       "downloadUrl": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/dupe-v0.11/Dupe.apk",
-      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/dupe.png",
+      "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/dupe-v2.png",
       "id": "ziijhaydupe",
       "minAndroid": "8.0",
       "name": "Dupe by CJVFX",
@@ -206,15 +206,15 @@
     {
       "apkSizeBytes": 519729,
       "description": "Wake by CJVFX wakes you up at your stop. Save your stop once — from your current GPS location, a pin dropped on the map, or search by name — start a trip, and sleep. The app watches GPS quietly in the background, rarely while you are far and more often as you get close to save battery, and fires a full-screen wake alert over your lock screen inside your wake radius. The trip map shows C2 standing on the road at your stop with a flag, a real road route with turn-by-turn guidance, and offline maps you can download per place. Perfect for jeepney, bus, and train rides.",
-      "downloadUrl": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/wake-v0.9/Wake.apk",
-      "downloadUrlFallback": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/wake-v0.9/Wake.apk",
+      "downloadUrl": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/wake-v0.11/Wake.apk",
+      "downloadUrlFallback": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/wake-v0.11/Wake.apk",
       "icon": "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/icons/wake.png",
       "id": "ziijhaywake",
       "minAndroid": "8.0",
       "name": "Wake by CJVFX",
       "package": "com.cjd.ziijhaywake",
       "screenshots": [],
-      "sha256": "c80871ec7e201bb55e901964831971bfc1fcef5cb3d25d7f86f56524acc2a9a9",
+      "sha256": "95a07503f0496f454fa461fea1824459083a272a3c9abfb322d74f99bf54329a",
       "tagline": "Wake up at your stop — sleep on the ride, never past it.",
       "tutorial": [
         "Save your stop: add a place from your current GPS location, drop a pin on the map, or search for it by name. Pick your wake radius — 500 m is a good default.",
@@ -223,10 +223,10 @@
         "Inside your wake radius, the full-screen alert fires over your lock screen. Tap I'm awake, or snooze for 2 more minutes if your stop is still a little further.",
         "Optional, in Settings: choose Vibration only, Sound only, or Both; pick your own wake sound; download offline maps around a place; or turn on the auto-start watch so trips start by themselves when you seem to be riding."
       ],
-      "versionCode": 9,
-      "versionName": "0.9",
+      "versionCode": 11,
+      "versionName": "0.11",
       "video": "https://github.com/ceejvfx/ceejvfx-apps/releases/download/wake-v0.9/Wake_Ad.mp4",
-      "whatsNew": "New name, same app: ZiiJHayWake is now Wake by CJVFX. Your places and trips stay. New in this version: the app can check for its own updates (Settings, About, Check for updates), looking at the new CJVFX home first with the old home as a fallback.",
+      "whatsNew": "Smooth map zoom: pinch in and out continuously like Google Maps — no more black screen or loading grid. Tiles crossfade as sharper ones load, and double-tap or the new +/- buttons zoom smoothly.",
       "why": [
         "Never sleep past your stop again: save it once, start a trip, and the full-screen alarm wakes you inside your chosen radius — vibration, sound, or both, even your own wake sound.",
         "See the whole ride: the trip map (and a full-screen tappable map) shows C2 standing on the road at your stop with a flag, live distance, speed and ETA, and a real road route with turn-by-turn banner, steps and optional voice guidance. Honest note: the route is a driving-profile guide, so a jeepney or bus may take a slightly different road.",
@@ -235,6 +235,6 @@
       ]
     }
   ],
-  "catalogueVersion": 16,
+  "catalogueVersion": 18,
   "updated": "2026-12-11"
 }

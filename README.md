@@ -7,7 +7,48 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.15
+- Version: 0.16
+## What's new in 0.16
+
+Feature wave:
+
+- **Appearance**: System / Light / Dark (dark mode), six preset
+  **accent colors** (Blue, Violet, Teal, Pink, Orange, Green)
+  that recolor buttons, links, highlights and the header in
+  both themes, and a **Haptics** toggle for tap feedback.
+- **What's-new dialog** the first time a newer Hub opens.
+- **Crash report**: an uncaught crash is stored on the phone
+  only; Settings can copy, share or clear it. Nothing is ever
+  sent automatically.
+- **Update all**: queues every outdated app (the Hub itself
+  last) and downloads/installs them in turn. Android still
+  asks you to confirm each install, one at a time, unless
+  Install without prompts is set up; the queue resumes when
+  you come back from each installer screen, and can be stopped
+  from the Apps tab banner.
+- **Sizes & storage** on each app page: download (APK) size,
+  installed size, app data and cache when Android allows
+  reading them (otherwise it says so), any downloaded APK left
+  on the phone, and cache clearing — directly for the Hub,
+  via App info for other apps (Android allows nothing else).
+- **Smooth animations**: page cards now rise in with a soft
+  stagger on top of the existing press/page motion; all of it
+  steps aside when the system animator scale is off.
+- **Quick Settings tile** ("CJ Hub updates"): tap to open the
+  Hub and check for updates immediately. No home-screen widget.
+- **Offline-first**: the catalogue (bundled, then cached),
+  bundled icons and every page work with no connection; the
+  Apps tab says so plainly ("Works offline \u2014 online just
+  makes it better", and "Online: fresher updates" when online).
+  Online only refreshes the list, icons, screenshots, ad
+  videos and downloads; failures degrade quietly to the
+  cached/bundled copy, never block or nag.
+- **Beta channel** toggle: when a catalogue entry carries a
+  `beta` object (`versionName`, `versionCode`, `apkSizeBytes`,
+  `downloadUrl`, `downloadUrlFallback`, `whatsNew`, `sha256`),
+  beta builds are offered (marked "(beta)", fingerprint-checked
+  like stable); apps with no beta fall back to stable.
+
 ## What's new in 0.15
 
 Audit-and-fix pass (0.12-0.14 were the CJVFX rebrand, the
@@ -167,6 +208,7 @@ Each entry in `apps`:
 | `sha256` | **Optional.** The APK file's SHA-256 fingerprint, lowercase hex. When present, a download is only installed if the downloaded file's fingerprint matches (see "Download safety check"). Empty or missing means no check — the behaviour before this field existed. The live catalogue carries these; the bundled copy leaves them empty. |
 | `screenshots` | **Optional.** A list of picture links for the detail page's screenshot strip. Pictures load lazily; one that fails to load simply never appears. The bundled copy starts each app with its icon artwork from the published repository; real phone screenshots can replace them through the live catalogue alone. The pictures are full phone captures, so the Hub crops the status bar off the top at display time (see "What the Hub does"). |
 | `video` | **Optional.** A direct link to the app's ad video (an MP4). When present, the detail page shows a small player above the screenshots (see "What the Hub does"). The video is **streamed**, never bundled into the Hub and never downloaded to keep. Empty or missing — as in every catalogue written before this field existed, including older cached copies on phones — means the page simply has no video block. |
+| `beta` | **Optional.** An object with the same download fields as the entry itself (`versionName`, `versionCode`, `apkSizeBytes`, `downloadUrl`, `downloadUrlFallback`, `whatsNew`, `sha256`). Offered only when the user turns on Settings → Beta channel; missing means stable only. |
 | `icon` | **Optional.** Direct link to the app's current icon picture. When present it is shown over the Hub's bundled copy, so a new icon published under a new link appears without a Hub update. Empty or missing means the bundled icon. |
 
 Entries may carry extra fields in the future; the Hub ignores

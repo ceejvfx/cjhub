@@ -25,6 +25,8 @@
         <item name="appError">#FF3B30</item>
         <item name="appLine">#DCDCE0</item>
         <item name="appAccentSoft">#1A007AFF</item>
+        <item name="appAccentLight">#409CFF</item>
+        <item name="appAccentDeep">#0055CC</item>
         <item name="appFrost">#D9FFFFFF</item>
         <item name="appSegTrack">#EFEFF0</item>
         <item name="appSegSelected">#FFFFFF</item>
@@ -53,9 +55,46 @@
         <item name="appError">#FF453A</item>
         <item name="appLine">#38383A</item>
         <item name="appAccentSoft">#290A84FF</item>
+        <item name="appAccentLight">#409CFF</item>
+        <item name="appAccentDeep">#0055CC</item>
         <item name="appFrost">#D91C1C1E</item>
         <item name="appSegTrack">#2C2C2E</item>
         <item name="appSegSelected">#636366</item>
     </style>
 
+
+    <style name="Accent_Violet">
+        <item name="appAccent">#7D4CDB</item>
+        <item name="appAccentLight">#A57FF0</item>
+        <item name="appAccentDeep">#5B2FB8</item>
+        <item name="appAccentSoft">#1F7D4CDB</item>
+    </style>
+
+    <style name="Accent_Teal">
+        <item name="appAccent">#00897B</item>
+        <item name="appAccentLight">#2FB3A3</item>
+        <item name="appAccentDeep">#00665C</item>
+        <item name="appAccentSoft">#1F00897B</item>
+    </style>
+
+    <style name="Accent_Pink">
+        <item name="appAccent">#D6336C</item>
+        <item name="appAccentLight">#F06595</item>
+        <item name="appAccentDeep">#A61E4D</item>
+        <item name="appAccentSoft">#1FD6336C</item>
+    </style>
+
+    <style name="Accent_Orange">
+        <item name="appAccent">#E8590C</item>
+        <item name="appAccentLight">#FF922B</item>
+        <item name="appAccentDeep">#B34408</item>
+        <item name="appAccentSoft">#1FE8590C</item>
+    </style>
+
+    <style name="Accent_Green">
+        <item name="appAccent">#2B8A3E</item>
+        <item name="appAccentLight">#51CF66</item>
+        <item name="appAccentDeep">#1F6630</item>
+        <item name="appAccentSoft">#1F2B8A3E</item>
+    </style>
 </resources>

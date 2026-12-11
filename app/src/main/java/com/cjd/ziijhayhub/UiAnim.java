@@ -3,6 +3,7 @@ package com.cjd.ziijhayhub;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -56,6 +57,11 @@ final class UiAnim {
             if (!on() || !view.isEnabled()) return false;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    try {
+                        if (CatalogStore.hapticsOn(view.getContext())) {
+                            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        }
+                    } catch (Throwable ignored) { }
                     view.setPivotX(view.getWidth() / 2f);
                     view.setPivotY(view.getHeight() / 2f);
                     view.animate().cancel();
@@ -130,6 +136,23 @@ final class UiAnim {
         page.setTranslationX(dp(page, fromRight ? 18 : -18));
         page.animate().alpha(1f).translationX(0f)
                 .setDuration(230).setInterpolator(EASE_OUT).start();
+    }
+
+    /** Staggered soft rise for a page's top-level cards/rows.
+     *  Capped so long pages never feel slow; reduced-motion safe. */
+    static void staggerChildren(ViewGroup parent) {
+        if (!on()) return;
+        int n = Math.min(parent.getChildCount(), 14);
+        for (int i = 0; i < n; i++) {
+            View c = parent.getChildAt(i);
+            if (c.getVisibility() != View.VISIBLE) continue;
+            c.animate().cancel();
+            c.setAlpha(0f);
+            c.setTranslationY(dp(c, 12));
+            c.animate().alpha(1f).translationY(0f)
+                    .setStartDelay(i * 28L)
+                    .setDuration(280).setInterpolator(EASE_OUT).start();
+        }
     }
 
     /** Pops the selected tab's highlight pill in. */

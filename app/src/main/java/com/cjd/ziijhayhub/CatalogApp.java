@@ -50,6 +50,16 @@ public final class CatalogApp {
      *  published in the catalogue (a new link, e.g. -v2) shows up
      *  without a Hub update. */
     public final String icon;
+    /** Optional beta channel entry ("beta" object in the catalogue):
+     *  same download fields as stable. Empty/0 means no beta published;
+     *  the Hub then falls back to stable even with beta turned on. */
+    public final String betaVersionName;
+    public final long betaVersionCode;
+    public final long betaApkSizeBytes;
+    public final String betaDownloadUrl;
+    public final String betaDownloadUrlFallback;
+    public final String betaWhatsNew;
+    public final String betaSha256;
 
     private CatalogApp(String id, String pkg, String name, String tagline,
                        String description, List<String> why, List<String> tutorial,
@@ -57,7 +67,7 @@ public final class CatalogApp {
                        String minAndroid, String downloadUrl, String downloadUrlFallback,
                        String whatsNew,
                        String sha256, List<String> screenshots, String video,
-                       String icon) {
+                       String icon, Map<?, ?> beta) {
         this.id = id;
         this.pkg = pkg;
         this.name = name;
@@ -76,7 +86,29 @@ public final class CatalogApp {
         this.screenshots = screenshots;
         this.video = video;
         this.icon = icon;
+        Map<?, ?> b = beta == null ? java.util.Collections.emptyMap() : beta;
+        this.betaVersionName = str(b.get("versionName"));
+        this.betaVersionCode = num(b.get("versionCode"));
+        this.betaApkSizeBytes = num(b.get("apkSizeBytes"));
+        this.betaDownloadUrl = str(b.get("downloadUrl"));
+        this.betaDownloadUrlFallback = str(b.get("downloadUrlFallback"));
+        this.betaWhatsNew = str(b.get("whatsNew"));
+        this.betaSha256 = str(b.get("sha256"));
     }
+
+    public boolean hasBeta() {
+        return betaVersionCode > 0 && !betaDownloadUrl.trim().isEmpty();
+    }
+    /** Channel-aware accessors: beta only when asked for AND published. */
+    public boolean useBeta(boolean betaOn) { return betaOn && hasBeta(); }
+    public long versionCodeFor(boolean betaOn) { return useBeta(betaOn) ? betaVersionCode : versionCode; }
+    public String versionNameFor(boolean betaOn) { return useBeta(betaOn) && !betaVersionName.isEmpty() ? betaVersionName : versionName; }
+    public long apkSizeFor(boolean betaOn) { return useBeta(betaOn) && betaApkSizeBytes > 0 ? betaApkSizeBytes : apkSizeBytes; }
+    public String downloadUrlFor(boolean betaOn) { return useBeta(betaOn) ? betaDownloadUrl : downloadUrl; }
+    public String downloadFallbackFor(boolean betaOn) { return useBeta(betaOn) ? betaDownloadUrlFallback : downloadUrlFallback; }
+    public String whatsNewFor(boolean betaOn) { return useBeta(betaOn) && !betaWhatsNew.isEmpty() ? betaWhatsNew : whatsNew; }
+    public String sha256For(boolean betaOn) { return useBeta(betaOn) ? betaSha256 : sha256; }
+
 
     static CatalogApp fromMap(Map<?, ?> m) {
         return new CatalogApp(
@@ -97,7 +129,8 @@ public final class CatalogApp {
                 str(m.get("sha256")),
                 strList(m.get("screenshots")),
                 str(m.get("video")),
-                str(m.get("icon")));
+                str(m.get("icon")),
+                m.get("beta") instanceof Map ? (Map<?, ?>) m.get("beta") : null);
     }
 
     private static String str(Object o) {
