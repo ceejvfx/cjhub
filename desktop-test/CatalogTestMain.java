@@ -64,7 +64,7 @@ public class CatalogTestMain {
                     n + ": no ad video in the bundled list (field absent parses as empty)");
             check(app.screenshots.size() == 1
                             && app.screenshots.get(0).equals(
-                            "https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/images/"
+                            "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/"
                                     + app.id + ".png"),
                     n + ": screenshot strip starts with the app's artwork");
             // Plain-English guard: no emoji or pictographs anywhere.

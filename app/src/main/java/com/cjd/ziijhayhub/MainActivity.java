@@ -30,9 +30,9 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.MediaController;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
 
     /** Where "Report a problem" and "Send feedback" both lead. */
     private static final String ISSUES_URL =
-            "https://github.com/ZiiJhay/ziijhay-apps/issues";
+            "https://github.com/ziijhayvfx/ziijhay-apps/issues";
 
     private enum Status {NOT_INSTALLED, INSTALLED, UPDATE}
 
@@ -146,7 +146,18 @@ public class MainActivity extends Activity {
     // video is on screen). The video is only ever streamed —
     // nothing is bundled into the APK.
     private VideoView adVideo;
-    private MediaController adController;
+    private String adVideoAppId;
+    // Where the viewer left the ad, kept across page rebuilds so
+    // scrolling away and back never restarts it from zero.
+    private String adSavedAppId;
+    private int adSavedPosition;
+    private android.os.Handler adUiHandler;
+    private Runnable adUiTick;
+    private Runnable adHideBar;
+    private boolean adSeeking;
+    // Set by the page builders: detail pages slide in from the
+    // right, tab pages cross-fade.
+    private boolean navFromRight;
 
     // Download state (one download at a time).
     private volatile boolean downloading;
@@ -642,17 +653,34 @@ public class MainActivity extends Activity {
         contentRoot.removeAllViews();
         mascot = null;
 
-        TextView title = text("ZiiJhay Hub", 34, true, R.attr.appInk);
-        contentRoot.addView(title);
-        contentRoot.addView(softText(
-                "All of ZiiJhayy's apps in one place. Tap an app to see what it does, why it helps, and how to use it.",
-                15, 4));
+        // Greeting header: a rich gradient card, hosted by the
+        // family mini mascot — she waves from the top of the page.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setBackgroundResource(R.drawable.header_gradient);
+        header.setElevation(dp(3));
+        header.setPadding(dp(18), dp(16), dp(10), dp(16));
+        contentRoot.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout htexts = new LinearLayout(this);
+        htexts.setOrientation(LinearLayout.VERTICAL);
+        header.addView(htexts, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = text("ZiiJhay Hub", 30, true, R.attr.appInk);
+        title.setTextColor(0xFFFFFFFF);
+        htexts.addView(title);
+        TextView hsub = text("All of ZiiJhayy's apps in one place. Tap an app to see what it does, why it helps, and how to use it.",
+                14, false, R.attr.appInk);
+        hsub.setTextColor(0xE6FFFFFF);
+        LinearLayout.LayoutParams hsp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hsp.topMargin = dp(5);
+        htexts.addView(hsub, hsp);
 
         HubMascotView m = new HubMascotView(this);
-        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(dp(120), dp(120));
-        mp.gravity = Gravity.CENTER_HORIZONTAL;
-        mp.topMargin = dp(6);
-        contentRoot.addView(m, mp);
+        header.addView(m, new LinearLayout.LayoutParams(dp(112), dp(112)));
         mascot = m;
 
         int updates = updateCount();
@@ -822,6 +850,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void showDetailPage(final CatalogApp app, boolean animate) {
+        navFromRight = true;
         detailApp = app;
         onSettings = false;
         releaseAdPlayer();
@@ -1072,6 +1101,16 @@ public class MainActivity extends Activity {
         report.setOnClickListener(v -> openIssues());
         contentRoot.addView(report, fullWidth(8));
 
+        // Sign-off: the host herself, at the foot of the page.
+        HubMascotView signOff = new HubMascotView(this);
+        LinearLayout.LayoutParams sop = new LinearLayout.LayoutParams(dp(76), dp(76));
+        sop.gravity = Gravity.CENTER_HORIZONTAL;
+        sop.topMargin = dp(20);
+        contentRoot.addView(signOff, sop);
+        TextView bye = softText("That's everything about this app — thanks for stopping by.", 13.5f, 6);
+        bye.setGravity(Gravity.CENTER);
+        contentRoot.addView(bye);
+
         finishPage(animate);
     }
 
@@ -1085,8 +1124,9 @@ public class MainActivity extends Activity {
      * 9:16 frame — the shape the ads are made in. Until tapped
      * it is a poster (the app's icon, a drawn play badge, and
      * the line "Watch the ad — 23 seconds"); tapping streams
-     * the entry's video in place, with the framework's media
-     * controller for pause and resume. The video is never
+     * the entry's video in place, with the player's own
+     * transport bar (play/pause, seek, \u00b110 seconds) laid
+     * into the card itself. The video is never
      * downloaded to keep and never bundled — it streams from
      * the catalogue's link, so the Hub stays tiny. A stream
      * that fails trades the poster for one plain line. Leaving
@@ -1098,30 +1138,26 @@ public class MainActivity extends Activity {
         frame.setBackgroundResource(R.drawable.video_bg);
         frame.setClipToOutline(true);
         frame.setElevation(dp(2));
+        // Fixed size from the start: as wide as the page content
+        // (screen minus the page padding), 9:16 tall — the shape
+        // the ads are made in. The old build resized the card in
+        // a layout listener after the fact; every scroll then
+        // re-measured the player and its anchored controller,
+        // which is what made pause and seek stick and lag.
+        int frameW = getResources().getDisplayMetrics().widthPixels - dp(40);
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                frameW, Math.round(frameW * 16f / 9f));
         fp.topMargin = dp(14);
+        fp.gravity = Gravity.CENTER_HORIZONTAL;
         contentRoot.addView(frame, fp);
-        // 9:16 once the card's real width is known (the same
-        // first-layout pattern as the screenshot viewer).
-        frame.getViewTreeObserver().addOnGlobalLayoutListener(
-                new ViewTreeObserver.OnGlobalLayoutListener() {
-                    @Override
-                    public void onGlobalLayout() {
-                        int w = frame.getWidth();
-                        if (w <= 0) return;
-                        frame.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                        ViewGroup.LayoutParams lp = frame.getLayoutParams();
-                        lp.height = Math.round(w * 16f / 9f);
-                        frame.setLayoutParams(lp);
-                    }
-                });
 
         final VideoView video = new VideoView(this);
         video.setVisibility(View.INVISIBLE);
+        video.setFocusable(false);
         frame.addView(video, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         adVideo = video;
+        adVideoAppId = app.id;
 
         final ProgressBar spinner = new ProgressBar(this);
         spinner.setIndeterminate(true);
@@ -1156,7 +1192,7 @@ public class MainActivity extends Activity {
         poster.addView(badge, bap);
 
         TextView invite = new TextView(this);
-        invite.setText("Watch the ad — 23 seconds");
+        invite.setText("Watch the ad \u2014 23 seconds");
         invite.setTextSize(15);
         invite.setTypeface(Typeface.DEFAULT_BOLD);
         invite.setTextColor(0xFFFFFFFF);
@@ -1168,7 +1204,7 @@ public class MainActivity extends Activity {
 
         // The one plain line a failed stream leaves behind.
         final TextView failed = new TextView(this);
-        failed.setText("Video could not load — check your connection");
+        failed.setText("Video could not load \u2014 check your connection");
         failed.setTextSize(14);
         failed.setTextColor(0xFFFFFFFF);
         failed.setGravity(Gravity.CENTER);
@@ -1179,29 +1215,160 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
 
+        // The transport bar: the player's own controls, laid out
+        // INSIDE the card along its bottom edge. They are ordinary
+        // views in the page, so they scroll with the card as one
+        // unit — nothing floats, nothing is anchored to a moving
+        // view, and a tap lands on the player the same moment it
+        // is made.
+        final LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundResource(R.drawable.video_transport_bg);
+        bar.setPadding(dp(10), dp(14), dp(10), dp(7));
+        bar.setVisibility(View.GONE);
+        FrameLayout.LayoutParams tbp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tbp.gravity = Gravity.BOTTOM;
+        frame.addView(bar, tbp);
+
+        final ImageView btnPlay = new ImageView(this);
+        btnPlay.setImageResource(R.drawable.ic_pause);
+        btnPlay.setClickable(true);
+        btnPlay.setPadding(dp(6), dp(6), dp(6), dp(6));
+        bar.addView(btnPlay, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        final TextView btnBack = new TextView(this);
+        btnBack.setText("-10s");
+        btnBack.setTextSize(13);
+        btnBack.setTypeface(Typeface.DEFAULT_BOLD);
+        btnBack.setTextColor(0xFFFFFFFF);
+        btnBack.setGravity(Gravity.CENTER);
+        btnBack.setClickable(true);
+        btnBack.setPadding(dp(4), dp(6), dp(4), dp(6));
+        bar.addView(btnBack, new LinearLayout.LayoutParams(dp(44), dp(38)));
+
+        final SeekBar seek = new SeekBar(this);
+        LinearLayout.LayoutParams skp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        bar.addView(seek, skp);
+
+        final TextView btnFwd = new TextView(this);
+        btnFwd.setText("+10s");
+        btnFwd.setTextSize(13);
+        btnFwd.setTypeface(Typeface.DEFAULT_BOLD);
+        btnFwd.setTextColor(0xFFFFFFFF);
+        btnFwd.setGravity(Gravity.CENTER);
+        btnFwd.setClickable(true);
+        btnFwd.setPadding(dp(4), dp(6), dp(4), dp(6));
+        bar.addView(btnFwd, new LinearLayout.LayoutParams(dp(44), dp(38)));
+
+        final TextView timeLabel = new TextView(this);
+        timeLabel.setText("0:00 / 0:00");
+        timeLabel.setTextSize(12);
+        timeLabel.setTextColor(0xFFFFFFFF);
+        bar.addView(timeLabel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // The bar fades away a few seconds into playback and a
+        // tap on the video brings it back.
+        final Runnable hideBar = () -> {
+            if (video.isPlaying()) bar.setVisibility(View.GONE);
+        };
+        adHideBar = hideBar;
+        final Runnable showBar = () -> {
+            bar.setVisibility(View.VISIBLE);
+            if (adUiHandler != null) {
+                adUiHandler.removeCallbacks(hideBar);
+                adUiHandler.postDelayed(hideBar, 3500);
+            }
+        };
+
+        btnPlay.setOnClickListener(v -> {
+            if (video.isPlaying()) {
+                video.pause();
+                btnPlay.setImageResource(R.drawable.ic_play);
+                showBar.run();
+            } else {
+                video.start();
+                btnPlay.setImageResource(R.drawable.ic_pause);
+                showBar.run();
+            }
+        });
+        btnBack.setOnClickListener(v -> {
+            video.seekTo(Math.max(0, video.getCurrentPosition() - 10000));
+            showBar.run();
+        });
+        btnFwd.setOnClickListener(v -> {
+            int dur = video.getDuration();
+            int to = video.getCurrentPosition() + 10000;
+            video.seekTo(dur > 0 ? Math.min(dur, to) : to);
+            showBar.run();
+        });
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (fromUser) {
+                    timeLabel.setText(formatVideoTime(progress)
+                            + " / " + formatVideoTime(sb.getMax()));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+                adSeeking = true;
+                // The drag belongs to the seek bar alone: the page
+                // must not scroll out from under the thumb.
+                scrollMain.requestDisallowInterceptTouchEvent(true);
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+                adSeeking = false;
+                scrollMain.requestDisallowInterceptTouchEvent(false);
+                video.seekTo(sb.getProgress());
+                showBar.run();
+            }
+        });
+        video.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_UP) {
+                if (bar.getVisibility() == View.VISIBLE) {
+                    bar.setVisibility(View.GONE);
+                } else {
+                    showBar.run();
+                }
+            }
+            return false;
+        });
+
         final Runnable startPlayback = () -> {
             poster.setVisibility(View.GONE);
             failed.setVisibility(View.GONE);
             spinner.setVisibility(View.VISIBLE);
             video.setVisibility(View.VISIBLE);
-            MediaController controller = new MediaController(MainActivity.this);
-            controller.setAnchorView(video);
-            controller.setMediaPlayer(video);
-            video.setMediaController(controller);
-            adController = controller;
+            btnPlay.setImageResource(R.drawable.ic_pause);
             // (Re-)setting the address also resets a player left
             // in its error state by a failed attempt, so a retry
             // from the failure line starts clean.
             video.setVideoURI(Uri.parse(app.video));
-            video.requestFocus();
             video.start();
+            showBar.run();
         };
         poster.setOnClickListener(v -> startPlayback.run());
         failed.setOnClickListener(v -> startPlayback.run());
 
         video.setOnPreparedListener(mp -> {
             spinner.setVisibility(View.GONE);
-            if (adController != null) adController.show(3500);
+            seek.setMax(Math.max(0, mp.getDuration()));
+            // Coming back to a half-watched ad resumes it where
+            // it was left — never a restart from zero.
+            if (app.id.equals(adSavedAppId) && adSavedPosition > 0) {
+                video.seekTo(adSavedPosition);
+                adSavedPosition = 0;
+                adSavedAppId = null;
+            }
+            startAdUiTicker(video, seek, timeLabel, btnPlay);
+            showBar.run();
         });
         video.setOnInfoListener((mp, what, extra) -> {
             if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
@@ -1213,6 +1380,8 @@ public class MainActivity extends Activity {
         });
         video.setOnErrorListener((mp, what, extra) -> {
             spinner.setVisibility(View.GONE);
+            stopAdUiTicker();
+            bar.setVisibility(View.GONE);
             video.setVisibility(View.INVISIBLE);
             poster.setVisibility(View.GONE);
             failed.setVisibility(View.VISIBLE);
@@ -1220,18 +1389,52 @@ public class MainActivity extends Activity {
         });
         video.setOnCompletionListener(mp -> {
             // Back to the poster, ready to watch again.
+            stopAdUiTicker();
+            adSavedPosition = 0;
+            adSavedAppId = null;
+            bar.setVisibility(View.GONE);
             video.setVisibility(View.INVISIBLE);
             poster.setVisibility(View.VISIBLE);
         });
-        // A tap on the playing video brings the controller up
-        // (its own buttons pause and resume). The tap is not
-        // consumed, so page scrolling still works as before.
-        video.setOnTouchListener((v, e) -> {
-            if (e.getAction() == MotionEvent.ACTION_UP && adController != null) {
-                adController.show(3500);
+    }
+
+    private String formatVideoTime(int ms) {
+        int totalSec = Math.max(0, ms / 1000);
+        return (totalSec / 60) + ":" + String.format(java.util.Locale.US, "%02d", totalSec % 60);
+    }
+
+    /** The once-a-half-second heartbeat that keeps the transport
+     *  bar honest while the ad plays: position, time label and
+     *  the play/pause face. It never fights the viewer's thumb —
+     *  while a seek drag is on, it stands aside. */
+    private void startAdUiTicker(final VideoView video, final SeekBar seek,
+                                 final TextView timeLabel, final ImageView btnPlay) {
+        stopAdUiTicker();
+        if (adUiHandler == null) adUiHandler = new android.os.Handler(getMainLooper());
+        adUiTick = new Runnable() {
+            @Override
+            public void run() {
+                if (adVideo != video) return;
+                if (!adSeeking) {
+                    seek.setProgress(video.getCurrentPosition());
+                    timeLabel.setText(formatVideoTime(video.getCurrentPosition())
+                            + " / " + formatVideoTime(video.getDuration()));
+                }
+                btnPlay.setImageResource(video.isPlaying()
+                        ? R.drawable.ic_pause : R.drawable.ic_play);
+                adUiHandler.postDelayed(this, 500);
             }
-            return false;
-        });
+        };
+        adUiHandler.post(adUiTick);
+    }
+
+    private void stopAdUiTicker() {
+        if (adUiHandler != null) {
+            if (adUiTick != null) adUiHandler.removeCallbacks(adUiTick);
+            if (adHideBar != null) adUiHandler.removeCallbacks(adHideBar);
+        }
+        adUiTick = null;
+        adSeeking = false;
     }
 
     /**
@@ -1241,14 +1444,22 @@ public class MainActivity extends Activity {
      * playing — or hold its stream — after its page is gone.
      */
     private void releaseAdPlayer() {
+        stopAdUiTicker();
         if (adVideo != null) {
             try {
+                // Remember where the viewer left this ad, so
+                // coming back to the page resumes it there.
+                int pos = adVideo.getCurrentPosition();
+                if (pos > 0 && adVideoAppId != null) {
+                    adSavedPosition = pos;
+                    adSavedAppId = adVideoAppId;
+                }
                 adVideo.stopPlayback();
             } catch (Exception ignored) {
             }
             adVideo = null;
+            adVideoAppId = null;
         }
-        adController = null;
     }
 
     // ------------------------------------------------------------------
@@ -1921,7 +2132,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.6";
+        return info != null ? info.versionName : "0.10";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the
@@ -2175,7 +2386,14 @@ public class MainActivity extends Activity {
     private void finishPage(boolean animate) {
         scrollMain.scrollTo(0, 0);
         UiAnim.attachPressables(contentRoot);
-        if (animate) UiAnim.fadeIn(contentRoot);
+        if (animate) {
+            if (navFromRight) {
+                UiAnim.slideInPage(contentRoot, true);
+            } else {
+                UiAnim.fadeIn(contentRoot);
+            }
+        }
+        navFromRight = false;
     }
 
     private int iconFor(CatalogApp app) {
@@ -2186,6 +2404,12 @@ public class MainActivity extends Activity {
                 return R.drawable.ic_app_pack;
             case "ktaskzj":
                 return R.drawable.ic_app_ktask;
+            case "gxgalaxy":
+                return R.drawable.ic_app_gx;
+            case "ziijhayhub":
+                return R.drawable.ic_app_hub;
+            case "ziijhaydupe":
+                return R.drawable.ic_app_dupe;
             default:
                 return R.drawable.ic_app_default;
         }

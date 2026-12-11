@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Apps page's greeting header: a rich blue-to-violet
+     gradient (the family blue, with a nod to the mascot's hair),
+     big soft corners, a faint light stroke along the edge. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="28dp" />
+    <gradient
+        android:type="linear"
+        android:angle="315"
+        android:startColor="#5AC8FA"
+        android:centerColor="#0A84FF"
+        android:endColor="#6A5CFF" />
+    <stroke
+        android:width="1dp"
+        android:color="#33FFFFFF" />
+</shape>

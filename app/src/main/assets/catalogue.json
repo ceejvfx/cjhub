@@ -1,1 +1,207 @@
-{"apps":[{"apkSizeBytes":236092,"description":"ZiiJhayHatch opens ZIP files on phones that are almost out of space. A normal extractor needs room for the ZIP and for everything inside it, all at the same time. ZiiJhayHatch works the other way: as each file comes out and is checked, the ZIP itself gets smaller, so the space is freed while it works. When it is done, the ZIP is used up and all of its files are on your phone.","downloadUrl":"","id":"ziijhayhatch","minAndroid":"8.0","name":"ZiiJhayHatch","package":"com.cjd.spaceextract","screenshots":["https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/images/ziijhayhatch.png"],"sha256":"","tagline":"Open big ZIP files, even with almost no free space.","tutorial":["Open ZiiJhayHatch. If you want to browse your folders inside the app, tap Allow on the file-access screen — or skip it and use the normal file picker.","Tap Choose a ZIP File and pick the ZIP you want to open.","Look at the list of what is inside, and at the line that says how much free space you need. It is only as big as the largest file inside.","Choose where the files should go, then tap Start.","You can leave the app while it works. The progress stays in the notification and in the small bar at the bottom of the app.","When it is done, tap Open Folder on the Done screen to see your files.","One thing to know: while it opens, the ZIP itself slowly shrinks and is used up — that is how it saves space. If you want to keep the ZIP, turn on Keep my ZIP before you start."],"versionCode":1,"versionName":"0.1","whatsNew":"First release: shrinking extraction, a grouped list of what is inside, saving into game folders with root or Shizuku, a rescue mode for damaged ZIPs, and 7z and RAR listing.","why":["A 60 GB game ZIP no longer needs 120 GB free. Only the largest single file inside needs room.","Made for phones with small storage: the app itself is tiny, and it keeps working in the background with a progress notification.","Safe by design: every file is checked as it comes out. If a file is damaged, the app stops and keeps the rest of the ZIP safe.","It can also save files straight into a game's folder on newer Android, using root or Shizuku."]},{"apkSizeBytes":244214,"description":"ZiiJhayPack takes a game's files — the big folders inside Android/data and Android/obb — and squeezes them into one pack file. You can share that pack with a friend or keep it as your own backup. On the other phone, ZiiJhayPack puts the files back in the right folders and checks every single one, so nobody has to download the whole game again.","downloadUrl":"","id":"ziijhaypack","minAndroid":"8.0","name":"ZiiJhayPack","package":"com.cjd.ziijhaypack","screenshots":["https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/images/ziijhaypack.png"],"sha256":"","tagline":"Pack a game's files into one shareable file — no re-downloading.","tutorial":["Open ZiiJhayPack and tap Pack.","Choose how the app may reach the game folders: Root if your phone is rooted, Shizuku if you use the Shizuku app, or Folder grant. A short guide inside the app walks you through the one you pick.","Pick the game from the list. Only apps that really have data or obb files are shown.","Choose what to pack: the OBB files, the Data files, or both. Give the pack a name, choose where to save it, then tap Pack. The app checks every file when it is done.","Share the pack file, or keep it as your backup.","To put the files back, open the Restore tab and pick the pack. If the pack was made for a different version of the game, the app warns you first — read it before you tap Restore anyway.","For files that are already there, choose Replace or Skip — or Replace all and let it finish on its own."],"versionCode":1,"versionName":"0.1","whatsNew":"First release: pack OBB, Data, or both; restore with Replace or Skip choices; a warning when the game version does not match; split packs for easy sharing; batch packing.","why":["Game data can be many gigabytes. Downloading it again is slow and eats mobile data.","Every file in a pack is checked with a fingerprint (SHA-256), so a broken or half-downloaded pack is caught before it touches your game.","Newer Android hides the game folders from normal apps. ZiiJhayPack can reach them with root or Shizuku, and shows you a step-by-step guide inside the app.","Before it restores over your current files, it can back them up first — and if a pack was made for a different version of the game, it warns you."]}],"catalogueVersion":1,"updated":"2026-12-05"}
+{
+  "apps": [
+    {
+      "apkSizeBytes": 487331,
+      "description": "ZiiJhayHatch opens ZIP files on phones that are almost out of space. A normal extractor needs room for the ZIP and for everything inside it, all at the same time. ZiiJhayHatch works the other way: as each file comes out and is checked, the ZIP itself gets smaller, so the space is freed while it works. When it is done, the ZIP is used up and all of its files are on your phone.",
+      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/hatch-v0.5/ZiiJhayHatch.apk",
+      "icon": "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/icons/ziijhayhatch.png",
+      "id": "ziijhayhatch",
+      "minAndroid": "8.0",
+      "name": "ZiiJhayHatch",
+      "package": "com.cjd.spaceextract",
+      "screenshots": [
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/hatch-1.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/hatch-2.png"
+      ],
+      "sha256": "06a5f720bc3d3755df609d9404b49ca21ac200faa279e4a98a6fe77b295d2ede",
+      "tagline": "Open big ZIP files, even with almost no free space.",
+      "tutorial": [
+        "Open ZiiJhayHatch. If you want to browse your folders inside the app, tap Allow on the file-access screen — or skip it and use the normal file picker.",
+        "Tap Choose a ZIP File and pick the ZIP you want to open.",
+        "Look at the list of what is inside, and at the line that says how much free space you need. It is only as big as the largest file inside.",
+        "Choose where the files should go, then tap Start.",
+        "You can leave the app while it works. The progress stays in the notification and in the small bar at the bottom of the app.",
+        "When it is done, tap Open Folder on the Done screen to see your files.",
+        "One thing to know: while it opens, the ZIP itself slowly shrinks and is used up — that is how it saves space. If you want to keep the ZIP, turn on Keep my ZIP before you start."
+      ],
+      "versionCode": 5,
+      "versionName": "0.5",
+      "video": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/hatch-v0.5/ZiiJhayHatch_Ad.mp4",
+      "whatsNew": "New animated mascot! The family’s little anime host now opens the crate herself — the lid lifts with the real extraction progress, her expressions change with the job, and her legs kick while she works. New icon, smoother progress bars, and a brand-new ad starring her.",
+      "why": [
+        "A 60 GB game ZIP no longer needs 120 GB free. Only the largest single file inside needs room.",
+        "Made for phones with small storage: the app itself is tiny, and it keeps working in the background with a progress notification.",
+        "Safe by design: every file is checked as it comes out. If a file is damaged, the app stops and keeps the rest of the ZIP safe.",
+        "It can also save files straight into a game's folder on newer Android, using root or Shizuku."
+      ]
+    },
+    {
+      "apkSizeBytes": 475047,
+      "description": "ZiiJhayPack takes a game's files — the big folders inside Android/data and Android/obb — and squeezes them into one pack file. You can share that pack with a friend or keep it as your own backup. On the other phone, ZiiJhayPack puts the files back in the right folders and checks every single one, so nobody has to download the whole game again.",
+      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/pack-v0.5/ZiiJhayPack.apk",
+      "icon": "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/icons/ziijhaypack.png",
+      "id": "ziijhaypack",
+      "minAndroid": "8.0",
+      "name": "ZiiJhayPack",
+      "package": "com.cjd.ziijhaypack",
+      "screenshots": [
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/pack-1.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/pack-2.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/pack-3.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/pack-4.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/pack-5.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/pack-6.png"
+      ],
+      "sha256": "fd77b9de9b6b6e231c3af8e06a4c4c8c878e3d48d01367e6d5b320956aea3212",
+      "tagline": "Pack a game's files into one shareable file — no re-downloading.",
+      "tutorial": [
+        "Open ZiiJhayPack and tap Pack.",
+        "Choose how the app may reach the game folders: Root if your phone is rooted, Shizuku if you use the Shizuku app, or Folder grant. A short guide inside the app walks you through the one you pick.",
+        "Pick the game from the list. Only apps that really have data or obb files are shown.",
+        "Choose what to pack: the OBB files, the Data files, or both. Give the pack a name, choose where to save it, then tap Pack. The app checks every file when it is done.",
+        "Share the pack file, or keep it as your backup.",
+        "To put the files back, open the Restore tab and pick the pack. If the pack was made for a different version of the game, the app warns you first — read it before you tap Restore anyway.",
+        "For files that are already there, choose Replace or Skip — or Replace all and let it finish on its own."
+      ],
+      "versionCode": 5,
+      "versionName": "0.5",
+      "video": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/pack-v0.5/ZiiJhayPack_Ad.mp4",
+      "whatsNew": "New animated mascot! She carries the parcel herself now — files drop in while a pack is read, the tape seals itself across while it squeezes, and she jumps, proud, over the finished pack. New icon, smoother progress, and a brand-new ad starring her.",
+      "why": [
+        "Game data can be many gigabytes. Downloading it again is slow and eats mobile data.",
+        "Every file in a pack is checked with a fingerprint (SHA-256), so a broken or half-downloaded pack is caught before it touches your game.",
+        "Newer Android hides the game folders from normal apps. ZiiJhayPack can reach them with root or Shizuku, and shows you a step-by-step guide inside the app.",
+        "Before it restores over your current files, it can back them up first — and if a pack was made for a different version of the game, it warns you."
+      ]
+    },
+    {
+      "apkSizeBytes": 0,
+      "description": "ZiiJhay Hub is the front door for all of ZiiJhay's apps. It lists every app he has made, explains what each one is for in simple words, shows a step-by-step guide for each, and keeps them up to date — when a newer version of an app comes out, the Hub shows you what is new and offers the update.",
+      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/hub-v0.10/ZiiJhayHub.apk",
+      "icon": "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/icons/ziijhayhub.png",
+      "id": "ziijhayhub",
+      "minAndroid": "8.0",
+      "name": "ZiiJhay Hub",
+      "package": "com.cjd.ziijhayhub",
+      "screenshots": [
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/hub-1.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/hub-2.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/hub-3.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/hub-4.png"
+      ],
+      "sha256": "",
+      "tagline": "All of ZiiJhay's apps in one place.",
+      "tutorial": [
+        "Open ZiiJhay Hub and browse the app list.",
+        "Tap an app to read what it is for and how to use it.",
+        "Tap Install to download the app, or Open if you already have it.",
+        "When an update is ready, the app shows an Update found card — tap Download and install, or Skip for now."
+      ],
+      "versionCode": 10,
+      "versionName": "0.10",
+      "video": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/hub-v0.9/ZiiJhayHub_Ad.mp4",
+      "whatsNew": "ZiiJHayDupe joins the family with her real icon built in — all six apps now show their own artwork. The bundled offline app list is refreshed to the current six apps and versions too.",
+      "why": [
+        "One small app to install, and every ZiiJhay app is inside: what it does, why you need it, and how to use it.",
+        "Updates in one place: the Hub checks for newer versions and shows the What's new notes before you download.",
+        "New apps appear in the Hub automatically — no need to hunt for links."
+      ]
+    },
+    {
+      "apkSizeBytes": 470900,
+      "description": "K-Task ZJ puts the apps you pick to sleep: tap Hibernate, and they stop completely — no background work, no battery drain — until you open them again. Every app carries a plain label — Recommended, No need to hibernate, or Hibernated — so you can see at a glance which apps are worth sleeping. It works three ways: with Root, with Shizuku, or with No root at all, where it taps Force stop on each app's own settings page for you, one app at a time.",
+      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/ktaskzj-v0.6/KTaskZJ.apk",
+      "icon": "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/icons/ktaskzj.png",
+      "id": "ktaskzj",
+      "minAndroid": "8.0",
+      "name": "K-Task ZJ",
+      "package": "com.cjd.ktaskzj",
+      "screenshots": [
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/ktaskzj-1.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/ktaskzj-2.png",
+        "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/screenshots/ktaskzj-3.png"
+      ],
+      "sha256": "931474d94d3f36fe7a66da0784c7b08fb32f831ce89ca4cdd5e2e27207b40b61",
+      "tagline": "Put background apps to sleep and keep your phone fast.",
+      "tutorial": [
+        "Open K-Task ZJ and pick the way in: Root if your phone is rooted, Shizuku if you use the Shizuku app, or No root. The app guides you through the one you pick.",
+        "Look at the Apps tab. Apps labelled Recommended are the ones worth sleeping; apps labelled Hibernated are already asleep.",
+        "Tap the switch on each app you want to sleep — or tap Select all — then tap Hibernate in the bar at the bottom.",
+        "In No root mode, your screen flips through the apps' settings pages by itself. Please do not touch the phone until it finishes.",
+        "To wake an app, just open it like normal. A slept app stays asleep until you do.",
+        "Long-press an app to mark it Safe so it is never slept, or to Kill it — Kill also removes it from Recents on Root and Shizuku."
+      ],
+      "versionCode": 6,
+      "versionName": "0.6",
+      "video": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/ktaskzj-v0.6/KTaskZJ_Ad.mp4",
+      "whatsNew": "New animated mascot! Noisy app icons buzz around her — and she puts them to sleep: shush, nightcap, calm icons and floating Z’s when all is quiet. New sleepy icon, and a brand-new ad starring her.",
+      "why": [
+        "Apps that keep running in the background drain your battery and eat your memory. Sleeping them stops all of that until you open them again.",
+        "No root needed: on a normal phone, K-Task ZJ opens each app's settings page and taps Force stop for you, one app at a time — the way Greenify's non-root mode works. Root and Shizuku work too, and are faster.",
+        "Honest labels for every app — Recommended, No need to hibernate, or Hibernated — read from what your phone itself reports, never guessed. With Root or Shizuku it also shows how much memory each running app is using.",
+        "A Safe list keeps the apps you choose — your launcher, clock and messaging apps — from ever being put to sleep by accident."
+      ]
+    },
+    {
+      "apkSizeBytes": 26449675,
+      "description": "In development — early build, free to try. Gx Galaxy is Carl's own game space. It gives your games a console-style lobby with cover art and live gauges, boosts a game before it opens, and follows you into the game with a floating bar of tools: a crosshair, FPS results, screen filters, recording, screenshots, mini tools and a mini companion. It works three ways — no root, Shizuku, or root — and every feature is honestly labelled for the way you use. The few things a phone simply cannot do are stated plainly in the app instead of being faked. Because it is still in development, some parts are rough, and some features need Shizuku or root.",
+      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/gxgalaxy-v0.12/GxGalaxy.apk",
+      "icon": "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/icons/gxgalaxy.png",
+      "id": "gxgalaxy",
+      "minAndroid": "8.0",
+      "name": "Gx Galaxy",
+      "package": "com.cjd.gxgalaxy",
+      "screenshots": [],
+      "sha256": "9e0f8f02f4ccce7e346d17c73e860d23fe7df64bcf90ec027473c6f0039e6c18",
+      "tagline": "Your own game space: boost, an in-game bar, and a console lobby. In development — early build, free to try.",
+      "tutorial": [
+        "Open Gx Galaxy and finish the short setup: your player name, the way in (no root, Shizuku, or root), and the permissions — each one says what it is for.",
+        "Add your games in the Games tab, or pick from the games the app finds on your phone.",
+        "In the Lobby, pick a game and tap BOOST & PLAY. The launch sequence shows each step as it really happens.",
+        "In the game, open the bar from the floating icon or your edge swipe: the crosshair, chips, tools and panels are all there.",
+        "After playing, check the Results and Career pages for your FPS, playtime and achievements."
+      ],
+      "versionCode": 12,
+      "versionName": "0.12",
+      "video": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/gxgalaxy-v0.12/GxGalaxy_Ad.mp4",
+      "whatsNew": "New icon — the mini host with the violet-cyan core — and Gx Galaxy gets its own ad: she opens the lobby, boosts a game, and her main form makes the hero moment. Watch it right here in the Hub. (App unchanged from 0.11.)",
+      "why": [
+        "A real game space of your own: a landscape console lobby, a launch sequence that shows each boost step as it happens, and a result line with the memory that was really cleared.",
+        "Tools while you play: an in-game bar and panels with a crosshair, FPS results with 1% and 5% lows, a Hunt Mode lens, recording and screenshots, and a mini companion who greets you by name.",
+        "Honest on every phone: no root, Shizuku and root each unlock what they truly can, and anything the platform cannot do is labelled as such — never faked.",
+        "Your career in one page: playtime charts, achievements and a notes field for every game, all stored only on your phone."
+      ]
+    },
+    {
+      "apkSizeBytes": 713003,
+      "description": "ZiiJHayDupe finds copies of the same file on your phone — even when one is called \"1. Example.mp3\" and the other \"Example.mp3\" — and removes the extra copies safely. Only exact copies count: the size, the contents and the name must match, so different songs that share a name are never marked, and identical contents under different names (icon packs, app assets) are left alone. A Clean names tab also removes track numbers and copy marks from many file names at once, with a preview before anything changes.",
+      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/dupe-v0.9/ZiiJHayDupe.apk",
+      "icon": "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/icons/ziijhaydupe.png",
+      "id": "ziijhaydupe",
+      "minAndroid": "8.0",
+      "name": "ZiiJHayDupe",
+      "package": "com.cjd.ziijhaydupe",
+      "screenshots": [],
+      "sha256": "c01b6a1e78ca4d33560533b7d1640aacc8081b6ee1bb366c2cc37cc4a271a406",
+      "tagline": "Find exact copies of the same file and remove the extras safely.",
+      "tutorial": [
+        "Open ZiiJHayDupe and choose the way in: Normal if your phone is not rooted, Shizuku if you use the Shizuku app, or Root if your phone is rooted. Normal mode is enough for most phones.",
+        "Tap Scan. The app looks through your music, photos, videos and downloads — and any folder you pick. You can leave the app while it works; the progress stays in the notification.",
+        "Look at the groups it finds. Each group is copies of exactly the same file, and one copy is suggested to keep — usually the one with the cleanest name.",
+        "Check the copies marked for removal, then tap Remove. One copy in every group always stays. In Normal mode on Android 11 and up, removed files go to the system trash first; in Shizuku and Root modes removal is permanent, so review carefully.",
+        "To tidy file names, open the Clean names tab: it previews old name to new name (\"27. You Don't Know Me.mp3\" becomes \"You Don't Know Me.mp3\"), you tick the ones you want, and collisions are skipped and flagged — nothing is ever overwritten."
+      ],
+      "versionCode": 9,
+      "versionName": "0.9",
+      "whatsNew": "Safer matching: only the same file counts as a duplicate — identical size, identical contents, and the same name. Identical contents under different names (icon-pack backups, app assets) are no longer grouped or marked, and hidden folders are skipped by default.",
+      "why": [
+        "Copies pile up quietly: the same song downloaded twice, photos saved again and again. ZiiJHayDupe finds them by their contents, not their names, so \"1. Example.mp3\" and \"Example.mp3\" are caught as copies.",
+        "Safe by design: only files with identical size, identical contents and the same name are marked. Different songs that share a name are different files, identical contents under different names are left alone, and one copy in every group always stays.",
+        "No root needed: Normal mode scans your music, photos, videos and downloads on any phone, and removed files go to the system trash first on Android 11 and up. Shizuku and Root modes can reach more of the storage — there, removal is permanent, and the app says so plainly.",
+        "Clean names fixes messy downloads in bulk: track numbers and copy marks are stripped with a preview and per-file checkboxes, and anything that would collide is skipped, never overwritten."
+      ]
+    }
+  ],
+  "catalogueVersion": 8,
+  "updated": "2026-12-11"
+}

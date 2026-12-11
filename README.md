@@ -42,6 +42,8 @@ Made by Carl Justine Dagohoy / ZiiJHayy
 
 The original project notes follow, preserved in full.
 
+# ZiiJhay Hub
+
 The front door for all of Carl's apps. One small app that lists
 everything he has made — starting with **ZiiJhayHatch** and
 **ZiiJhayPack** — and gives each app a friendly page of its own:
@@ -49,7 +51,56 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.6
+- Version: 0.10
+## What's new in 0.10
+
+- **ZiiJHayDupe gets her real icon.** The sixth app in the
+  catalogue now shows its own built-in C2 artwork
+  (`ic_app_dupe`, picked by `iconFor()` like her sisters)
+  instead of the generic default tile.
+- **Bundled offline catalogue refreshed** to all six apps at
+  their current published versions (Hatch 0.5, Pack 0.5,
+  Hub 0.10, K-Task ZJ 0.6, Gx Galaxy 0.12, Dupe 0.9), so a
+  first run with no connection still lists the whole family.
+  The Hub's own bundled entry leaves its fingerprint empty,
+  as before — the live catalogue carries the real one.
+
+## What's new in 0.9
+
+- **The family mini mascot becomes the Hub's host.** Bo the box
+  is retired as the family's face. She greets from a rich
+  gradient header on the Apps page — bobbing, swaying (her
+  raised hand leads, so it reads as a wave), with a drawn
+  sparkle pulsing beside her hand and happy little leg kicks —
+  and signs off at the foot of every app's page. She holds
+  still while the page scrolls or she is off-screen.
+- **A prettier Hub:** the gradient greeting header, gradient
+  primary buttons, and directional page motion — app pages now
+  slide in from the right, tab pages cross-fade.
+- **Icons for all five apps** are bundled (`iconFor()`): Hatch,
+  Pack, K-Task ZJ, Gx Galaxy — and the Hub itself, which lists
+  itself like any other app.
+- **Ad-video player fixed.** Carl reported pause and seek
+  sticking or lagging, worst when the page was scrolled during
+  playback. Diagnosis: the player was the framework
+  `MediaController` — a separate floating window *anchored* to
+  the VideoView — inside scrolling page content, and the video
+  card itself was resized by a layout listener after first
+  layout. Every scroll re-measured the card and dragged the
+  anchored controller window with it, so taps queued behind
+  layout passes and the controller kept re-positioning instead
+  of answering. Fix: the card now has its final size from the
+  first layout; the `MediaController` is gone, replaced by the
+  player's **own transport bar laid into the card** (play/pause,
+  seek bar, ±10 s, time label) — ordinary views that scroll
+  with the card as one unit, so pause and seek apply the moment
+  they are tapped; the seek thumb takes the touch stream for
+  itself while dragging; and the viewer's place is remembered
+  across page rebuilds, so leaving and returning resumes the ad
+  where it stopped instead of restarting it.
+- (0.7–0.8 were the catalogue address change for the GitHub
+  rename and the Gx Galaxy icon.)
+
 - v0.6: detail pages can play an app's **ad video** — when a
   catalogue entry carries a `video` link, a small player above
   the screenshots streams it in place (see "What the Hub
@@ -59,7 +110,7 @@ tutorial**, and an **Install / Update / Open** button.
   catalogue entry shows Bo in his nightcap instead of the
   generic tile.
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 158,708 bytes (about 155 KB)** — one bundled font
+- **APK size: 261,877 bytes (about 256 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). **One library**: the Shizuku API,
@@ -131,7 +182,7 @@ link to the JSON file into the Hub once, and from then on new
 apps and new versions appear in the Hub on their own.
 
 The Hub also carries a **built-in default link** —
-`https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/catalogue.json`
+`https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json`
 — which the automatic update checks use when Settings has no
 link of its own; a link pasted in Settings always wins over the
 built-in one. That repository is published now, so the checks
@@ -331,7 +382,7 @@ backend interface carries only the one job: install.
   "ZiiJhayy", and **Send feedback**.
 - **Feedback** — "Report a problem" on each app page and
   "Send feedback" in Settings both open the public issues page
-  (github.com/ZiiJhay/ziijhay-apps/issues) in the browser, under
+  (github.com/ziijhayvfx/ziijhay-apps/issues) in the browser, under
   the line *"Found a bug? Tell us what happened so it can be
   fixed."*
 - Same family look as the sister apps: Inter, iOS blue

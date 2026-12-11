@@ -2,44 +2,54 @@ package com.cjd.ziijhayhub;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
 
 /**
- * Bo, the little box mascot, in his welcoming pose for the Hub:
- * lid tipped open, both arms up, waving gently. Drawn with canvas
- * shapes only, like his sister-app selves in ZiiJhayHatch and
- * ZiiJhayPack.
+ * The family mini mascot as the Hub's host, drawn from her
+ * bundled happy portrait with canvas transforms only.
+ *
+ * She greets: a gentle bob and sway (her raised hand leads the
+ * sway, so it reads as a wave), a small drawn sparkle that pulses
+ * beside her hand, and happy little leg kicks now and then. One
+ * ValueAnimator loop, transform properties only — cheap enough
+ * for the weakest phones, and it holds still while the page
+ * scrolls or the app is in the background.
  */
 public class HubMascotView extends View {
 
-    private static final int BODY = Color.rgb(0xF7, 0xC5, 0x6B);
-    private static final int BODY_DARK = Color.rgb(0xE8, 0xA9, 0x3D);
-    private static final int LID = Color.rgb(0x00, 0x7A, 0xFF);
-    private static final int LID_DARK = Color.rgb(0x0A, 0x84, 0xFF);
-    private static final int INK = Color.rgb(0x2B, 0x21, 0x18);
-
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
+    private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
+
+    private Bitmap bmpHappy;
 
     private ValueAnimator animator;
     private float t = 0f; // 0..1 loop
     private boolean scrollPaused;
     private boolean lifecyclePaused;
+    private boolean aggregatedVisible = true;
 
     public HubMascotView(Context context) {
         super(context);
+        init();
     }
 
     public HubMascotView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        init();
+    }
+
+    private void init() {
+        bmpHappy = BitmapFactory.decodeResource(getResources(), R.drawable.mini_happy);
     }
 
     private void startAnimator() {
@@ -56,23 +66,30 @@ public class HubMascotView extends View {
         updateAnimatorRunState();
     }
 
-    /** While the user scrolls, Bo holds still to keep frames smooth. */
+    /** While the user scrolls, she holds still to keep frames smooth. */
     public void setScrollPaused(boolean paused) {
         if (scrollPaused == paused) return;
         scrollPaused = paused;
         updateAnimatorRunState();
     }
 
-    /** While the app is in the background, Bo holds still. */
+    /** While the app is in the background, she holds still. */
     public void setLifecyclePaused(boolean paused) {
         if (lifecyclePaused == paused) return;
         lifecyclePaused = paused;
         updateAnimatorRunState();
     }
 
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        aggregatedVisible = isVisible;
+        updateAnimatorRunState();
+    }
+
     private void updateAnimatorRunState() {
         if (animator == null) return;
-        if (scrollPaused || lifecyclePaused) {
+        if (scrollPaused || lifecyclePaused || !aggregatedVisible) {
             animator.pause();
         } else {
             animator.resume();
@@ -103,74 +120,72 @@ public class HubMascotView extends View {
         super.onDraw(canvas);
         float w = getWidth();
         float h = getHeight();
-        float u = Math.min(w, h) / 100f;
-        if (u <= 0) return;
+        if (w <= 0 || h <= 0 || bmpHappy == null) return;
 
-        float cx = w / 2f;
-        float baseY = h / 2f + 34 * u;
-        float bob = 1.5f * u * wave(1);
+        float baseY = h * 0.97f + wave(1) * h * 0.010f;
+        float sway = wave(1) * 2.1f; // the greeting sway; her raised hand leads it
 
-        float boxW = 62 * u;
-        float boxH = 44 * u;
-        float boxX = cx - boxW / 2f;
-        float boxY = baseY - boxH + bob;
-
-        // Arms, raised and waving.
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(BODY_DARK);
-        paint.setStrokeWidth(5.5f * u);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        float waveL = wave(2) * 4 * u;
-        float waveR = wave(2 + 0.0f) * -4 * u;
-        canvas.drawLine(boxX + 2 * u, boxY + 16 * u,
-                boxX - 11 * u, boxY - 4 * u + waveL, paint);
-        canvas.drawLine(boxX + boxW - 2 * u, boxY + 16 * u,
-                boxX + boxW + 11 * u, boxY - 4 * u + waveR, paint);
-
-        // Body.
+        // Soft ground shadow.
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(BODY);
-        rect.set(boxX, boxY, boxX + boxW, baseY + bob);
-        canvas.drawRoundRect(rect, 9 * u, 9 * u, paint);
-        paint.setColor(BODY_DARK);
-        rect.set(boxX, baseY + bob - 10 * u, boxX + boxW, baseY + bob);
-        canvas.drawRoundRect(rect, 9 * u, 9 * u, paint);
-        paint.setColor(BODY);
-        rect.set(boxX, baseY + bob - 14 * u, boxX + boxW, baseY + bob - 9 * u);
-        canvas.drawRect(rect, paint);
+        paint.setColor(0x1A000000);
+        canvas.drawOval(new RectF(w * 0.18f, h * 0.95f, w * 0.82f, h * 0.995f), paint);
 
-        // Lid, tipped open to greet you.
+        float charH = h * 0.95f;
+        float charW = charH * (bmpHappy.getWidth() / (float) bmpHappy.getHeight());
+        if (charW > w * 0.96f) {
+            charW = w * 0.96f;
+            charH = charW * (bmpHappy.getHeight() / (float) bmpHappy.getWidth());
+        }
+        RectF dst = new RectF(w / 2f - charW / 2f, baseY - charH, w / 2f + charW / 2f, baseY);
+
         canvas.save();
-        canvas.translate(boxX, boxY);
-        canvas.rotate(-13);
-        paint.setColor(LID);
-        rect.set(-3 * u, -10 * u, boxW + 3 * u, 2 * u);
-        canvas.drawRoundRect(rect, 6 * u, 6 * u, paint);
-        paint.setColor(LID_DARK);
-        rect.set(boxW / 2f - 5 * u, -10 * u, boxW / 2f + 5 * u, 2 * u);
-        canvas.drawRect(rect, paint);
+        canvas.rotate(sway, dst.centerX(), baseY);
+        drawFigure(canvas, dst);
         canvas.restore();
 
-        // Happy eyes (upward arcs).
-        float eyeY = boxY + 23 * u;
-        float eyeDX = 13 * u;
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(INK);
-        paint.setStrokeWidth(2.6f * u);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        rect.set(cx - eyeDX - 4.5f * u, eyeY - 1 * u, cx - eyeDX + 4.5f * u, eyeY + 6 * u);
-        canvas.drawArc(rect, 180, 180, false, paint);
-        rect.set(cx + eyeDX - 4.5f * u, eyeY - 1 * u, cx + eyeDX + 4.5f * u, eyeY + 6 * u);
-        canvas.drawArc(rect, 180, 180, false, paint);
+        // A drawn sparkle pulsing beside her raised hand (the hand
+        // sits at about 30% across, 33% down her portrait).
+        float sx = dst.left + dst.width() * 0.245f;
+        float sy = dst.top + dst.height() * 0.315f + wave(1) * dst.height() * 0.008f;
+        float pulse = 0.75f + 0.25f * wave(2);
+        drawSparkle(canvas, sx, sy, dst.width() * 0.045f * pulse);
+        drawSparkle(canvas, sx + dst.width() * 0.10f, sy + dst.height() * 0.07f,
+                dst.width() * 0.028f * (1.25f - pulse * 0.5f));
+    }
 
-        // Open smile.
+    /** Two clipped slices so her legs can kick: the lower slice
+     *  rotates a few degrees around the hip line while the upper
+     *  slice, drawn second with a small overlap, hides the seam
+     *  under her skirt. */
+    private void drawFigure(Canvas canvas, RectF dst) {
+        float seam = 0.745f;
+        float seamY = dst.top + dst.height() * seam;
+        float kick = (float) Math.sin(t * Math.PI * 4) * 2.4f;
+        Rect src = new Rect(0, 0, bmpHappy.getWidth(), bmpHappy.getHeight());
+        canvas.save();
+        canvas.clipRect(dst.left - dst.width() * 0.1f, seamY,
+                dst.right + dst.width() * 0.1f, dst.bottom + dst.height() * 0.05f);
+        canvas.rotate(kick, dst.centerX(), seamY);
+        canvas.drawBitmap(bmpHappy, src, dst, bitmapPaint);
+        canvas.restore();
+        canvas.save();
+        canvas.clipRect(dst.left - dst.width() * 0.1f, dst.top - dst.height() * 0.02f,
+                dst.right + dst.width() * 0.1f, seamY + dst.height() * 0.02f);
+        canvas.drawBitmap(bmpHappy, src, dst, bitmapPaint);
+        canvas.restore();
+    }
+
+    /** A small four-point star, drawn — never an emoji. */
+    private void drawSparkle(Canvas canvas, float cx, float cy, float r) {
+        if (r <= 0) return;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(INK);
-        float mouthY = boxY + 31 * u;
+        paint.setColor(0xFFFFD60A);
         path.reset();
-        path.moveTo(cx - 7 * u, mouthY);
-        path.quadTo(cx, mouthY + 11 * u, cx + 7 * u, mouthY);
-        path.quadTo(cx, mouthY + 4.5f * u, cx - 7 * u, mouthY);
+        path.moveTo(cx, cy - r);
+        path.quadTo(cx + r * 0.18f, cy - r * 0.18f, cx + r, cy);
+        path.quadTo(cx + r * 0.18f, cy + r * 0.18f, cx, cy + r);
+        path.quadTo(cx - r * 0.18f, cy + r * 0.18f, cx - r, cy);
+        path.quadTo(cx - r * 0.18f, cy - r * 0.18f, cx, cy - r);
         canvas.drawPath(path, paint);
     }
 }

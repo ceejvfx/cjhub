@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gx Galaxy's icon, recreated as a vector for the Hub's app
+     list: a glowing violet-cyan core inside a hexagon ring, on
+     the deep-space gradient of the Gx lobby. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M30,6 L78,6 A24,24 0 0 1 102,30 L102,78 A24,24 0 0 1 78,102 L30,102 A24,24 0 0 1 6,78 L6,30 A24,24 0 0 1 30,6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="6"
+                android:startY="6"
+                android:endX="102"
+                android:endY="102">
+                <item
+                    android:color="#FF2A1060"
+                    android:offset="0" />
+                <item
+                    android:color="#FF05060F"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- outer hexagon ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF22D3EE"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:pathData="M54,24 L80,39 L80,69 L54,84 L28,69 L28,39 Z" />
+
+    <!-- inner hexagon ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF8B5CFF"
+        android:strokeWidth="2.5"
+        android:strokeLineJoin="round"
+        android:pathData="M54,35 L70.5,44.5 L70.5,63.5 L54,73 L37.5,63.5 L37.5,44.5 Z" />
+
+    <!-- the core -->
+    <path android:pathData="M54,45.5 a8.5,8.5 0 1,0 0.1,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="46"
+                android:startY="46"
+                android:endX="62"
+                android:endY="62">
+                <item
+                    android:color="#FF8B5CFF"
+                    android:offset="0" />
+                <item
+                    android:color="#FF22D3EE"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- core highlight -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M51,48.5 a2.5,2.5 0 1,0 0.1,0 Z" />
+</vector>

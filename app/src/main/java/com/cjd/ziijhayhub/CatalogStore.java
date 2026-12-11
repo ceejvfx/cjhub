@@ -58,7 +58,7 @@ public final class CatalogStore {
      * exist yet, so checks against it fail silently for now.
      */
     public static final String DEFAULT_CATALOGUE_URL =
-            "https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/catalogue.json";
+            "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json";
 
     private CatalogStore() {
     }
