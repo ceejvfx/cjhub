@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bo the box mascot, welcoming: lid tipped open, both arms up.
+     The Hub is the front door, so this Bo greets you. Sister icon
+     to ZiiJhayHatch's Bo-with-a-Z and ZiiJhayPack's Bo-with-an-arrow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- arms, raised in welcome -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M28,58 L16,44" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M80,58 L92,44" />
+
+    <!-- lid, tipped open -->
+    <group
+        android:pivotX="54"
+        android:pivotY="26"
+        android:rotation="-16">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M30,20 L78,20 A6,6 0 0 1 84,26 L84,27 A6,6 0 0 1 78,33 L30,33 A6,6 0 0 1 24,27 L24,26 A6,6 0 0 1 30,20 Z" />
+    </group>
+
+    <!-- box body -->
+    <path
+        android:fillColor="#E1EFFF"
+        android:pathData="M37,38 L71,38 A10,10 0 0 1 81,48 L81,74 A10,10 0 0 1 71,84 L37,84 A10,10 0 0 1 27,74 L27,48 A10,10 0 0 1 37,38 Z" />
+
+    <!-- happy eyes (upward arcs) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1D1D1F"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M37,54 q5,-5 10,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1D1D1F"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M61,54 q5,-5 10,0" />
+
+    <!-- open smile -->
+    <path
+        android:fillColor="#1D1D1F"
+        android:pathData="M46,62 h16 q0,9 -8,9 q-8,0 -8,-9 Z" />
+</vector>

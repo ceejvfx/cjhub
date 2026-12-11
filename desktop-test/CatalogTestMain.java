@@ -1,0 +1,171 @@
+import com.cjd.ziijhayhub.Catalog;
+import com.cjd.ziijhayhub.CatalogApp;
+import com.cjd.ziijhayhub.SeenApps;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Desktop proof for the Hub's catalogue: parses the real bundled
+ * catalogue (app/src/main/assets/catalogue.json) with the same
+ * pure-Java code the app runs, and checks that both apps and all
+ * the fields the detail pages render are present and sane.
+ *
+ * Run: sh desktop-test/run-tests.sh
+ */
+public class CatalogTestMain {
+
+    private static int failures = 0;
+
+    private static void check(boolean ok, String label) {
+        System.out.println((ok ? "PASS  " : "FAIL  ") + label);
+        if (!ok) failures++;
+    }
+
+    public static void main(String[] args) throws Exception {
+        String json = new String(Files.readAllBytes(
+                Paths.get("app/src/main/assets/catalogue.json")), StandardCharsets.UTF_8);
+
+        Catalog catalog = Catalog.parse(json);
+        check(catalog.catalogueVersion >= 1, "catalogue version is present");
+        check(!catalog.updated.isEmpty(), "catalogue date is present: " + catalog.updated);
+        check(catalog.apps.size() == 2, "catalogue holds exactly the two current apps");
+
+        CatalogApp hatch = catalog.byId("ziijhayhatch");
+        CatalogApp pack = catalog.byId("ziijhaypack");
+        check(hatch != null, "ZiiJhayHatch entry found");
+        check(pack != null, "ZiiJhayPack entry found");
+        if (hatch == null || pack == null) {
+            System.out.println("RESULT: FAIL");
+            System.exit(1);
+        }
+
+        check("com.cjd.spaceextract".equals(hatch.pkg), "Hatch package name");
+        check("com.cjd.ziijhaypack".equals(pack.pkg), "Pack package name");
+
+        for (CatalogApp app : catalog.apps) {
+            String n = app.name;
+            check(!app.tagline.isEmpty(), n + ": tagline present");
+            check(app.description.length() >= 100, n + ": description is a real paragraph");
+            check(app.why.size() >= 3, n + ": at least three 'why' points (" + app.why.size() + ")");
+            check(app.tutorial.size() >= 5, n + ": at least five tutorial steps (" + app.tutorial.size() + ")");
+            check(!app.versionName.isEmpty() && app.versionCode >= 1, n + ": version present");
+            check(app.apkSizeBytes > 0, n + ": APK size present (" + app.apkSizeBytes + ")");
+            check("8.0".equals(app.minAndroid), n + ": minimum Android is 8.0");
+            check(app.downloadUrl != null, n + ": download URL field exists (empty for now)");
+            check(!app.whatsNew.isEmpty(), n + ": what's-new text present");
+            check(app.sha256 != null, n + ": SHA-256 field exists (empty until published)");
+            check(app.video.isEmpty(),
+                    n + ": no ad video in the bundled list (field absent parses as empty)");
+            check(app.screenshots.size() == 1
+                            && app.screenshots.get(0).equals(
+                            "https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/images/"
+                                    + app.id + ".png"),
+                    n + ": screenshot strip starts with the app's artwork");
+            // Plain-English guard: no emoji or pictographs anywhere.
+            String all = app.name + app.tagline + app.description
+                    + String.join(" ", app.why) + String.join(" ", app.tutorial) + app.whatsNew;
+            boolean emojiFree = all.codePoints().allMatch(cp -> cp < 0x1F000 && cp != 0x2764);
+            check(emojiFree, n + ": no emojis in the catalogue text");
+        }
+
+        // The detail page's three sections all render from these
+        // fields, so a parsed entry with the fields above is a
+        // renderable page. Also prove a future remote entry parses
+        // the same way (unknown fields ignored, missing ones safe).
+        String future = "{\"catalogueVersion\":2,\"updated\":\"2027-01-01\",\"apps\":[{"
+                + "\"id\":\"futureapp\",\"package\":\"com.cjd.future\",\"name\":\"Future\","
+                + "\"tagline\":\"Later.\",\"description\":\"" + "x".repeat(120) + "\","
+                + "\"why\":[\"a\",\"b\",\"c\"],\"tutorial\":[\"1\",\"2\",\"3\",\"4\",\"5\"],"
+                + "\"versionName\":\"1.0\",\"versionCode\":3,\"apkSizeBytes\":12345,"
+                + "\"minAndroid\":\"8.0\",\"downloadUrl\":\"https://example.invalid/f.apk\","
+                + "\"whatsNew\":\"New.\",\"sha256\":\"" + "a".repeat(64) + "\","
+                + "\"screenshots\":[\"https://example.invalid/a.png\","
+                + "\"https://example.invalid/b.png\"],"
+                + "\"video\":\"https://example.invalid/ad.mp4\","
+                + "\"someFutureField\":true}]}";
+        Catalog f = Catalog.parse(future);
+        check(f.apps.size() == 1 && f.apps.get(0).versionCode == 3,
+                "a future catalogue entry parses (new apps need no Hub update)");
+        check(f.apps.size() == 1 && f.apps.get(0).sha256.length() == 64,
+                "a published SHA-256 fingerprint parses in full");
+        check(f.apps.size() == 1 && f.apps.get(0).screenshots.size() == 2,
+                "a future entry's screenshot list parses");
+        check(f.apps.size() == 1
+                        && "https://example.invalid/ad.mp4".equals(f.apps.get(0).video),
+                "a future entry's ad-video link parses in full");
+
+        // The manual "Check for updates" also weighs the Hub
+        // itself: it finds the catalogue entry whose package is
+        // the Hub's own (com.cjd.ziijhayhub) and compares version
+        // codes. The live list carries such an entry; prove that
+        // shape parses and is findable by package, and that the
+        // bundled list (which has none) looks the entry up as
+        // absent rather than crashing.
+        String withHub = "{\"catalogueVersion\":3,\"updated\":\"2026-12-05\",\"apps\":[{"
+                + "\"id\":\"ziijhayhub\",\"package\":\"com.cjd.ziijhayhub\","
+                + "\"name\":\"ZiiJhay Hub\",\"versionName\":\"0.3\",\"versionCode\":3,"
+                + "\"video\":\"\"}]}";
+        Catalog hc = Catalog.parse(withHub);
+        CatalogApp self = null;
+        for (CatalogApp a : hc.apps) {
+            if ("com.cjd.ziijhayhub".equals(a.pkg)) self = a;
+        }
+        check(self != null && self.versionCode == 3,
+                "a catalogue entry for the Hub itself parses and is found by package");
+        check(self != null && self.video.isEmpty(),
+                "an entry whose video field is present but empty shows no video");
+        boolean bundledHasSelf = false;
+        for (CatalogApp a : catalog.apps) {
+            if ("com.cjd.ziijhayhub".equals(a.pkg)) bundledHasSelf = true;
+        }
+        check(!bundledHasSelf,
+                "the bundled list has no Hub entry (the live list supplies it)");
+
+        // The NEW badges (SeenApps): an app is marked NEW the
+        // first time its id shows up in a list, and only then.
+        // First run seeds the seen set silently; a later list
+        // with an extra app badges exactly that app; a cleared
+        // badge never comes back; a badge for a removed app is
+        // dropped, while the seen set remembers it.
+        Set<String> bundledIds = new HashSet<>(Arrays.asList("ziijhayhatch", "ziijhaypack"));
+        SeenApps.Result seed = SeenApps.reconcile(null, null, bundledIds);
+        check(seed.badged.isEmpty(),
+                "first run seeds the seen set and badges nothing");
+        check(seed.seen.equals(bundledIds),
+                "first run seeds the seen set from the first list");
+
+        Set<String> withNew = new HashSet<>(bundledIds);
+        withNew.add("ktaskzj");
+        SeenApps.Result grown = SeenApps.reconcile(seed.seen, seed.badged, withNew);
+        check(grown.badged.equals(Collections.singleton("ktaskzj")),
+                "a newly added app — and only it — gets the NEW badge");
+        check(grown.seen.contains("ktaskzj"),
+                "the newly added app joins the seen set");
+
+        SeenApps.Result again = SeenApps.reconcile(grown.seen, grown.badged, withNew);
+        check(again.badged.equals(grown.badged) && again.seen.equals(grown.seen),
+                "reconciling the same list twice changes nothing");
+
+        // The user opened the new app's page, so the caller
+        // cleared its badge; it must not reappear next time.
+        SeenApps.Result cleared = SeenApps.reconcile(grown.seen,
+                Collections.emptySet(), withNew);
+        check(cleared.badged.isEmpty(),
+                "a cleared badge does not come back");
+
+        SeenApps.Result shrunk = SeenApps.reconcile(grown.seen, grown.badged, bundledIds);
+        check(shrunk.badged.isEmpty(),
+                "a badge for an app that left the list is dropped");
+        check(shrunk.seen.contains("ktaskzj"),
+                "the seen set remembers an app that left the list");
+
+        System.out.println(failures == 0 ? "RESULT: PASS" : "RESULT: FAIL (" + failures + ")");
+        if (failures > 0) System.exit(1);
+    }
+}

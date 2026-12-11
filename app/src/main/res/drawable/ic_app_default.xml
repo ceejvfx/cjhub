@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain Bo tile, used for any future app in the catalogue that
+     does not have its own recreated icon in the Hub yet. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M30,6 L78,6 A24,24 0 0 1 102,30 L102,78 A24,24 0 0 1 78,102 L30,102 A24,24 0 0 1 6,78 L6,30 A24,24 0 0 1 30,6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="6"
+                android:startY="6"
+                android:endX="102"
+                android:endY="102">
+                <item
+                    android:color="#FF007AFF"
+                    android:offset="0" />
+                <item
+                    android:color="#FF0A84FF"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- lid -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,24 L78,24 A6,6 0 0 1 84,30 L84,31 A6,6 0 0 1 78,37 L30,37 A6,6 0 0 1 24,31 L24,30 A6,6 0 0 1 30,24 Z" />
+
+    <!-- box body -->
+    <path
+        android:fillColor="#E1EFFF"
+        android:pathData="M37,40 L71,40 A10,10 0 0 1 81,50 L81,74 A10,10 0 0 1 71,84 L37,84 A10,10 0 0 1 27,74 L27,50 A10,10 0 0 1 37,40 Z" />
+
+    <!-- eyes -->
+    <path
+        android:fillColor="#1D1D1F"
+        android:pathData="M38.6,52 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0 Z" />
+    <path
+        android:fillColor="#1D1D1F"
+        android:pathData="M62.6,52 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0 Z" />
+
+    <!-- smile -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1D1D1F"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M46,64 q8,7 16,0" />
+</vector>

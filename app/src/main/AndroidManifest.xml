@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+
+    <!-- Downloads: the remote app list and app files come over
+         the network. Nothing is downloaded in the background —
+         only when the user taps. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets the Hub ask one question — "is this phone online
+         right now?" — before its quiet update checks. Offline
+         means no check is attempted and nothing is shown. The
+         Hub cannot see what the connection is used for. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Lets the Hub see which of its apps are already on the
+         phone (and which version), so each app can show Install,
+         Open or Update. Android 11+ hides most apps from an app
+         without this. Note for any future store release: this
+         permission needs a policy declaration on Google Play; it
+         is unproblematic for direct APK distribution. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Lets the Hub hand a downloaded app file to the system
+         installer. The user still confirms every install on the
+         installer's own screen. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application
+        android:allowBackup="true"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="ZiiJhay Hub"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ZiiJhayHub.Light">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Serves downloaded app files to the system installer.
+             A tiny stand-in for a library FileProvider, written
+             with plain framework classes so the Hub needs no
+             libraries at all. Not exported; the installer gets a
+             per-file read grant with each install intent. -->
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="${applicationId}.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- Shizuku: delivers Shizuku's binder to this app, so the
+             optional "Install without prompts" mode
+             (PrivShizukuService, run by Shizuku as a user service
+             in its shell process) can be reached. The Shizuku app
+             itself is NOT bundled — the user installs it
+             separately, and the in-app guide explains how. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <meta-data
+            android:name="moe.shizuku.client.V3_SUPPORT"
+            android:value="true" />
+
+    </application>
+</manifest>
