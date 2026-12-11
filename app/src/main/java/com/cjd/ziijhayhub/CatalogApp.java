@@ -44,13 +44,20 @@ public final class CatalogApp {
      *  (or missing, as in every catalogue written before this
      *  field existed) means the page shows no video block. */
     public final String video;
+    /** Direct link to the app's current icon picture. Optional:
+     *  empty means the Hub shows its bundled icon for the app.
+     *  When present it wins over the bundled copy, so a new icon
+     *  published in the catalogue (a new link, e.g. -v2) shows up
+     *  without a Hub update. */
+    public final String icon;
 
     private CatalogApp(String id, String pkg, String name, String tagline,
                        String description, List<String> why, List<String> tutorial,
                        String versionName, long versionCode, long apkSizeBytes,
                        String minAndroid, String downloadUrl, String downloadUrlFallback,
                        String whatsNew,
-                       String sha256, List<String> screenshots, String video) {
+                       String sha256, List<String> screenshots, String video,
+                       String icon) {
         this.id = id;
         this.pkg = pkg;
         this.name = name;
@@ -68,6 +75,7 @@ public final class CatalogApp {
         this.sha256 = sha256;
         this.screenshots = screenshots;
         this.video = video;
+        this.icon = icon;
     }
 
     static CatalogApp fromMap(Map<?, ?> m) {
@@ -88,7 +96,8 @@ public final class CatalogApp {
                 str(m.get("whatsNew")),
                 str(m.get("sha256")),
                 strList(m.get("screenshots")),
-                str(m.get("video")));
+                str(m.get("video")),
+                str(m.get("icon")));
     }
 
     private static String str(Object o) {
