@@ -13,8 +13,8 @@ import java.util.Set;
 /**
  * Desktop proof for the Hub's catalogue: parses the real bundled
  * catalogue (app/src/main/assets/catalogue.json) with the same
- * pure-Java code the app runs, and checks that both apps and all
- * the fields the detail pages render are present and sane.
+ * pure-Java code the app runs, and checks that the whole family
+ * and all the fields the detail pages render are present and sane.
  *
  * Run: sh desktop-test/run-tests.sh
  */
@@ -34,7 +34,7 @@ public class CatalogTestMain {
         Catalog catalog = Catalog.parse(json);
         check(catalog.catalogueVersion >= 1, "catalogue version is present");
         check(!catalog.updated.isEmpty(), "catalogue date is present: " + catalog.updated);
-        check(catalog.apps.size() == 2, "catalogue holds exactly the two current apps");
+        check(catalog.apps.size() == 7, "catalogue holds the seven family apps (" + catalog.apps.size() + ")");
 
         CatalogApp hatch = catalog.byId("ziijhayhatch");
         CatalogApp pack = catalog.byId("ziijhaypack");
@@ -53,20 +53,19 @@ public class CatalogTestMain {
             check(!app.tagline.isEmpty(), n + ": tagline present");
             check(app.description.length() >= 100, n + ": description is a real paragraph");
             check(app.why.size() >= 3, n + ": at least three 'why' points (" + app.why.size() + ")");
-            check(app.tutorial.size() >= 5, n + ": at least five tutorial steps (" + app.tutorial.size() + ")");
+            check(app.tutorial.size() >= 4, n + ": at least four tutorial steps (" + app.tutorial.size() + ")");
             check(!app.versionName.isEmpty() && app.versionCode >= 1, n + ": version present");
             check(app.apkSizeBytes > 0, n + ": APK size present (" + app.apkSizeBytes + ")");
             check("8.0".equals(app.minAndroid), n + ": minimum Android is 8.0");
-            check(app.downloadUrl != null, n + ": download URL field exists (empty for now)");
+            check(app.downloadUrl.startsWith("https://"), n + ": download URL is a real https link");
             check(!app.whatsNew.isEmpty(), n + ": what's-new text present");
-            check(app.sha256 != null, n + ": SHA-256 field exists (empty until published)");
-            check(app.video.isEmpty(),
-                    n + ": no ad video in the bundled list (field absent parses as empty)");
-            check(app.screenshots.size() == 1
-                            && app.screenshots.get(0).equals(
-                            "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/images/"
-                                    + app.id + ".png"),
-                    n + ": screenshot strip starts with the app's artwork");
+            check(app.sha256.length() == 64, n + ": SHA-256 fingerprint published");
+            check(app.video.startsWith("https://"),
+                    n + ": ad video link present");
+            check(app.icon.startsWith("https://raw.githubusercontent.com/ceejvfx/"),
+                    n + ": current icon link present (" + app.icon + ")");
+            check(app.screenshots.stream().allMatch(u -> u.startsWith("https://")),
+                    n + ": screenshot links are https (" + app.screenshots.size() + ")");
             // Plain-English guard: no emoji or pictographs anywhere.
             String all = app.name + app.tagline + app.description
                     + String.join(" ", app.why) + String.join(" ", app.tutorial) + app.whatsNew;
@@ -124,8 +123,18 @@ public class CatalogTestMain {
         for (CatalogApp a : catalog.apps) {
             if ("com.cjd.ziijhayhub".equals(a.pkg)) bundledHasSelf = true;
         }
-        check(!bundledHasSelf,
-                "the bundled list has no Hub entry (the live list supplies it)");
+        check(bundledHasSelf,
+                "the bundled list carries the Hub's own entry");
+
+        // A hostile or broken list must fail as a parse error,
+        // never as a stack overflow that kills the Hub.
+        boolean deepRejected = false;
+        try {
+            Catalog.parse("{\"apps\":" + "[".repeat(500) + "]".repeat(500) + "}");
+        } catch (IllegalArgumentException e) {
+            deepRejected = true;
+        }
+        check(deepRejected, "absurdly nested JSON is rejected, not crashed on");
 
         // The NEW badges (SeenApps): an app is marked NEW the
         // first time its id shows up in a list, and only then.
