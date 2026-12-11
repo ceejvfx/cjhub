@@ -7,7 +7,46 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.11
+- Version: 0.15
+## What's new in 0.15
+
+Audit-and-fix pass (0.12-0.14 were the CJVFX rebrand, the
+mini-mascot icons and the stale-icon fix):
+
+- **Icons come from the catalogue now.** Each entry's `icon`
+  link is loaded over the bundled copy (which still shows
+  instantly and offline), keyed by link — a newly published
+  icon under a new link (the `-v2` links) appears with no Hub
+  update and no stale cache. Gx Galaxy's bundled fallback is
+  her real icon artwork, not the old vector recreation.
+- **Back button behaves**: from an app page or Settings it
+  returns to the app list instead of leaving the Hub, and a
+  rotation reopens the page you were on.
+- **Fault-isolated checks**: catalogue fetch, update check,
+  picture loading and downloads catch `Throwable`, so a broken
+  or hostile list, a huge picture or an out-of-memory can no
+  longer crash the Hub or leave it stuck "checking". The JSON
+  reader rejects absurd nesting instead of overflowing, the
+  catalogue download is size-capped and cached atomically, and
+  GitHub raw links are cache-busted so a just-published list
+  is not hidden by the CDN.
+- **Download integrity**: a stream that ends early is now
+  rejected by byte count, and the SHA-256 check runs per link
+  — a bad primary copy falls through to the fallback link
+  instead of giving up. Cancel gives feedback; progress only
+  repaints when the percentage moves.
+- **Screenshots keep their order** (slots are laid out in
+  catalogue order and filled as pictures arrive), pictures are
+  decoded downsampled with a byte-capped cache, and duplicate
+  picture requests share one download.
+- **The silent-install helper serves only ping + install.**
+  The unused root/shell file commands it was adapted from are
+  gone, and the staged APK gets an unpredictable name.
+- Copy refreshed (Settings link card, Apps tip, About now
+  credits Gx Galaxy by ZGDNEXT, ad poster no longer hardcodes
+  a duration) and the desktop proof updated to the seven-app
+  family — it passes again.
+
 ## What's new in 0.11
 
 - **Wake by CJVFX joins the family.** The seventh app in the
@@ -112,7 +151,7 @@ Each entry in `apps`:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Short unique name with no spaces (e.g. `"ziijhayhatch"`). Also names the downloaded file and picks the built-in icon for the two current apps; future apps get a plain Bo tile until the Hub learns their icon. |
+| `id` | Short unique name with no spaces (e.g. `"ziijhayhatch"`). Also names the downloaded file and picks the built-in fallback icon; future apps get a plain tile until the catalogue gives them an `icon` link. |
 | `package` | The app's Android package name (e.g. `"com.cjd.spaceextract"`). This is how the Hub knows whether the app is on the phone, and which version. It must be exact. |
 | `name` | The app's display name. |
 | `tagline` | One short line under the name, in the list and on the detail page. |
@@ -128,6 +167,7 @@ Each entry in `apps`:
 | `sha256` | **Optional.** The APK file's SHA-256 fingerprint, lowercase hex. When present, a download is only installed if the downloaded file's fingerprint matches (see "Download safety check"). Empty or missing means no check — the behaviour before this field existed. The live catalogue carries these; the bundled copy leaves them empty. |
 | `screenshots` | **Optional.** A list of picture links for the detail page's screenshot strip. Pictures load lazily; one that fails to load simply never appears. The bundled copy starts each app with its icon artwork from the published repository; real phone screenshots can replace them through the live catalogue alone. The pictures are full phone captures, so the Hub crops the status bar off the top at display time (see "What the Hub does"). |
 | `video` | **Optional.** A direct link to the app's ad video (an MP4). When present, the detail page shows a small player above the screenshots (see "What the Hub does"). The video is **streamed**, never bundled into the Hub and never downloaded to keep. Empty or missing — as in every catalogue written before this field existed, including older cached copies on phones — means the page simply has no video block. |
+| `icon` | **Optional.** Direct link to the app's current icon picture. When present it is shown over the Hub's bundled copy, so a new icon published under a new link appears without a Hub update. Empty or missing means the bundled icon. |
 
 Entries may carry extra fields in the future; the Hub ignores
 ones it does not know, and missing fields fall back to safe
@@ -290,7 +330,7 @@ backend interface carries only the one job: install.
 
 ## What the Hub does
 
-- **Apps tab** — Bo the mascot in his welcoming pose (arms up),
+- **Apps tab** — the family mini mascot greeting from the header,
   the app list with each app's icon, tagline and a status chip
   (**Not installed** / **Installed** / **Update available**),
   a **NEW** badge on apps that just arrived in the list (see
