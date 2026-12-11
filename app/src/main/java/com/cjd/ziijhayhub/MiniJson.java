@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A tiny JSON writer/reader, just big enough for the pack list that
- * lives inside every Pack by CJVFX archive. Pure Java, no libraries —
+ * A tiny JSON writer/reader, just big enough for the Hub's
+ * app catalogue. Pure Java, no libraries —
  * the same code runs in the app and in the desktop proof.
  *
  * parse() returns LinkedHashMap / ArrayList / String / Long / Double /
@@ -87,6 +87,7 @@ public final class MiniJson {
     private static final class Parser {
         private final String s;
         private int pos;
+        private int depth;
 
         Parser(String s) {
             this.s = s == null ? "" : s;
@@ -110,6 +111,17 @@ public final class MiniJson {
         }
 
         Object readValue() {
+            if (++depth > 100) {
+                throw new IllegalArgumentException("JSON nested too deeply");
+            }
+            try {
+                return readValueInner();
+            } finally {
+                depth--;
+            }
+        }
+
+        private Object readValueInner() {
             skipWs();
             char c = peek();
             switch (c) {
