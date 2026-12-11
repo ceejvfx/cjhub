@@ -237,11 +237,26 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> onShizukuPermissionResult(grantResult));
                 }
             });
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
+            // Shizuku is optional; its absence (in any form)
+            // must never keep the Hub from opening.
         }
 
         reloadCatalog();
-        showAppsPage(false);
+        // Coming back from a rotation or a theme change: reopen
+        // the page the user was on, not the top of the list.
+        String restoreId = savedInstanceState == null ? null
+                : savedInstanceState.getString("detailAppId");
+        CatalogApp restore = restoreId == null ? null : catalog.byId(restoreId);
+        if (restore != null) {
+            showDetailPage(restore, false);
+        } else if (savedInstanceState != null
+                && savedInstanceState.getBoolean("onSettings")) {
+            onSettings = true;
+            showSettingsPage(false);
+        } else {
+            showAppsPage(false);
+        }
         // Every cold start tries for a fresh list right away —
         // not paced by the six-hour clock (see fetchFreshListSilently).
         fetchFreshListSilently();
@@ -300,6 +315,26 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_PICK_APK && resultCode == RESULT_OK
                 && data != null && data.getData() != null) {
             launchInstaller(data.getData());
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (detailApp != null) outState.putString("detailAppId", detailApp.id);
+        outState.putBoolean("onSettings", onSettings);
+    }
+
+    /** Back goes to the app list from a detail page or Settings;
+     *  only on the list itself does it leave the Hub. */
+    @Override
+    public void onBackPressed() {
+        if (detailApp != null || onSettings) {
+            clearDetailBadge();
+            onSettings = false;
+            showAppsPage(true);
+        } else {
+            super.onBackPressed();
         }
     }
 
@@ -482,7 +517,10 @@ public class MainActivity extends Activity {
      * away; a failed one leaves the clock alone.
      */
     private void runManualUpdateCheck(final ManualCheckCallback cb) {
-        if (manualCheckRunning) return;
+        if (manualCheckRunning || listFetchRunning || updateCheckRunning) {
+            cb.onManualCheckResult("A check is already running — one moment.");
+            return;
+        }
         if (!isOnline()) {
             cb.onManualCheckResult("Could not check for updates. "
                     + "Check your connection and try again.");
@@ -549,7 +587,7 @@ public class MainActivity extends Activity {
             NetworkCapabilities caps = cm.getNetworkCapabilities(net);
             return caps != null
                     && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             return false;
         }
     }
@@ -754,7 +792,7 @@ public class MainActivity extends Activity {
 
         if (CatalogStore.remoteUrl(this).isEmpty()) {
             TextView tip = softText(
-                    "Tip: in Settings you can point the Hub at a newer app list, so new apps appear here on their own.",
+                    "New apps and updates appear here on their own — the Hub checks the CJVFX app list every time it opens.",
                     12.5f, 4);
             tip.setGravity(Gravity.CENTER);
             contentRoot.addView(tip);
@@ -773,7 +811,7 @@ public class MainActivity extends Activity {
         row.setClickable(true);
 
         ImageView icon = new ImageView(this);
-        icon.setImageResource(iconFor(app));
+        bindIcon(icon, app);
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(56), dp(56));
         row.addView(icon, ip);
 
@@ -880,7 +918,7 @@ public class MainActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(this);
-        icon.setImageResource(iconFor(app));
+        bindIcon(icon, app);
         head.addView(icon, new LinearLayout.LayoutParams(dp(76), dp(76)));
         LinearLayout ht = new LinearLayout(this);
         ht.setOrientation(LinearLayout.VERTICAL);
@@ -989,6 +1027,9 @@ public class MainActivity extends Activity {
         Button cancel = softButton("Cancel download");
         cancel.setOnClickListener(v -> {
             downloadCancelled = true;
+            cancel.setEnabled(false);
+            cancel.setText("Cancelling…");
+            if (dlText != null) dlText.setText("Cancelling…");
         });
         dl.addView(cancel, fullWidth(8));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
@@ -1123,7 +1164,7 @@ public class MainActivity extends Activity {
      * app" and the screenshots: a dark, rounded card with a
      * 9:16 frame — the shape the ads are made in. Until tapped
      * it is a poster (the app's icon, a drawn play badge, and
-     * the line "Watch the ad — 23 seconds"); tapping streams
+     * the line "Watch the ad"); tapping streams
      * the entry's video in place, with the player's own
      * transport bar (play/pause, seek, \u00b110 seconds) laid
      * into the card itself. The video is never
@@ -1175,7 +1216,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         ImageView icon = new ImageView(this);
-        icon.setImageResource(iconFor(app));
+        bindIcon(icon, app);
         poster.addView(icon, new LinearLayout.LayoutParams(dp(84), dp(84)));
 
         FrameLayout badge = new FrameLayout(this);
@@ -1192,7 +1233,7 @@ public class MainActivity extends Activity {
         poster.addView(badge, bap);
 
         TextView invite = new TextView(this);
-        invite.setText("Watch the ad \u2014 23 seconds");
+        invite.setText("Watch the ad");
         invite.setTextSize(15);
         invite.setTypeface(Typeface.DEFAULT_BOLD);
         invite.setTextColor(0xFFFFFFFF);
@@ -1508,8 +1549,16 @@ public class MainActivity extends Activity {
     private void buildScreenshotStrip(final CatalogApp app) {
         final LinearLayout holder = new LinearLayout(this);
         holder.setOrientation(LinearLayout.VERTICAL);
+        holder.setVisibility(View.GONE);
         contentRoot.addView(holder, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView t = text("Screenshots", 20, true, R.attr.appInk);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(22);
+        lp.bottomMargin = dp(2);
+        holder.addView(t, lp);
 
         final HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
@@ -1518,37 +1567,37 @@ public class MainActivity extends Activity {
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setPadding(0, dp(2), 0, dp(2));
         scroller.addView(strip);
-        final boolean[] headerShown = {false};
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sp.topMargin = dp(8);
+        holder.addView(scroller, sp);
 
+        // One slot per picture, laid out in catalogue order up
+        // front: pictures fill their own slot whenever they
+        // arrive, so a fast later picture can never jump ahead
+        // of a slow earlier one. A picture that fails leaves its
+        // slot empty and invisible; if none load, the whole
+        // section stays hidden.
         for (final String url : app.screenshots) {
+            final FrameLayout slot = new FrameLayout(this);
+            slot.setVisibility(View.GONE);
+            strip.addView(slot, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
             Bitmap cached = ImageCache.get(url);
             if (cached != null) {
-                addShot(holder, scroller, strip, headerShown, cached);
+                fillShot(holder, slot, cached);
             } else {
                 ImageCache.load(url, bmp -> {
-                    if (bmp != null) {
-                        addShot(holder, scroller, strip, headerShown, bmp);
-                    }
+                    if (bmp != null) fillShot(holder, slot, bmp);
                 });
             }
         }
     }
 
-    private void addShot(LinearLayout holder, HorizontalScrollView scroller,
-                         LinearLayout strip, boolean[] headerShown, Bitmap bmp) {
-        if (!headerShown[0]) {
-            headerShown[0] = true;
-            TextView t = text("Screenshots", 20, true, R.attr.appInk);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(22);
-            lp.bottomMargin = dp(2);
-            holder.addView(t, lp);
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sp.topMargin = dp(8);
-            holder.addView(scroller, sp);
-        }
+    private void fillShot(LinearLayout holder, FrameLayout slot, Bitmap bmp) {
+        holder.setVisibility(View.VISIBLE);
+        slot.setVisibility(View.VISIBLE);
         ImageView iv = new ImageView(this);
         iv.setImageBitmap(bmp);
         iv.setScaleType(ImageView.ScaleType.MATRIX);
@@ -1569,7 +1618,7 @@ public class MainActivity extends Activity {
         lp.rightMargin = dp(10);
         iv.setLayoutParams(lp);
         iv.setOnClickListener(v -> showShotViewer(bmp));
-        strip.addView(iv);
+        slot.addView(iv);
         UiAnim.pressable(iv);
     }
 
@@ -1699,10 +1748,10 @@ public class MainActivity extends Activity {
 
         section("App list link");
         LinearLayout linkCard = card();
-        linkCard.addView(text("Where the Hub gets its app list. Leave it empty to use "
-                + "the list built into the Hub. When Carl publishes a newer list "
-                + "(for example on his GitHub), pasting its link here makes new "
-                + "apps appear in the Hub on their own.", 14, false, R.attr.appInkSoft));
+        linkCard.addView(text("Where the Hub gets its app list. Leave it empty and "
+                + "the Hub uses the CJVFX app list on GitHub, so new apps and "
+                + "updates appear on their own. Paste a different list link here "
+                + "only if Carl gives you one.", 14, false, R.attr.appInkSoft));
         final EditText url = new EditText(this);
         url.setHint("https://…/catalogue.json");
         url.setSingleLine(true);
@@ -1724,7 +1773,7 @@ public class MainActivity extends Activity {
             prefs.edit().putString(CatalogStore.KEY_REMOTE_URL,
                     url.getText().toString().trim()).apply();
             if (CatalogStore.remoteUrl(MainActivity.this).isEmpty()) {
-                linkStatus.setText("No link is set — the built-in list is in use.");
+                linkStatus.setText("No link is set — the CJVFX app list is in use.");
                 return;
             }
             linkStatus.setText("Checking…");
@@ -1764,7 +1813,7 @@ public class MainActivity extends Activity {
         llp.bottomMargin = dp(14);
         about.addView(line, llp);
         about.addView(text("Made by Carl Justine Dagohoy", 15, false, R.attr.appInk));
-        about.addView(softText("CJVFX", 13, 2));
+        about.addView(softText("CJVFX · Gx Galaxy by ZGDNEXT", 13, 2));
         addSpaced(about, 8);
 
         section("Feedback");
@@ -2132,7 +2181,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.12";
+        return info != null ? info.versionName : "0.15";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the
@@ -2166,11 +2215,18 @@ public class MainActivity extends Activity {
             toast(app.name + " could not be opened.");
             return;
         }
-        startActivity(intent);
+        try {
+            startActivity(intent);
+        } catch (Throwable e) {
+            toast(app.name + " could not be opened.");
+        }
     }
 
     private void onInstallTapped(final CatalogApp app) {
-        if (downloading) return;
+        if (downloading) {
+            toast("Another download is already running — one at a time.");
+            return;
+        }
         if (app.downloadUrl == null || app.downloadUrl.trim().isEmpty()) {
             if (dlPrimary != null && dlPrimary.getTag() instanceof View) {
                 View note = (View) dlPrimary.getTag();
@@ -2210,30 +2266,39 @@ public class MainActivity extends Activity {
         final File target = new File(dir, app.id + ".apk");
         final File part = new File(dir, app.id + ".apk.part");
         new Thread(() -> {
+          try {
             boolean ok = false;
+            boolean checkPassed = true;
             String failReason = "The download did not finish. Check your connection and try again.";
             // Primary download link first, then the catalogue's
             // fallback link when it carries one (the account
             // rename moves the files; either home may answer).
+            // Each link must pass the whole gauntlet on its own —
+            // complete length, then the SHA-256 fingerprint when
+            // the catalogue publishes one — before anything
+            // installs it; a link that fails hands over to the
+            // next instead of giving up.
             String[] urls = app.downloadUrlFallback != null
                     && !app.downloadUrlFallback.trim().isEmpty()
                     && !app.downloadUrlFallback.equals(app.downloadUrl)
                     ? new String[]{app.downloadUrl, app.downloadUrlFallback}
                     : new String[]{app.downloadUrl};
             for (String url : urls) {
-            if (ok || downloadCancelled) break;
-            HttpURLConnection conn = null;
-            try {
-                conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                int code = conn.getResponseCode();
-                if (code < 200 || code >= 300) {
-                    failReason = "The download link answered with an error (" + code + ").";
-                } else {
-                    long total = conn.getContentLengthLong();
-                    if (total <= 0) total = app.apkSizeBytes;
+                if (ok || downloadCancelled) break;
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(url).openConnection();
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    int code = conn.getResponseCode();
+                    if (code < 200 || code >= 300) {
+                        failReason = "The download link answered with an error (" + code + ").";
+                        continue;
+                    }
+                    long declared = conn.getContentLengthLong();
+                    long total = declared > 0 ? declared : app.apkSizeBytes;
                     long done = 0;
+                    int lastPct = -1;
                     try (InputStream in = conn.getInputStream();
                          FileOutputStream out = new FileOutputStream(part)) {
                         byte[] buf = new byte[32768];
@@ -2242,40 +2307,62 @@ public class MainActivity extends Activity {
                             if (downloadCancelled) break;
                             out.write(buf, 0, n);
                             done += n;
-                            final long doneNow = done;
-                            final long totalNow = total;
-                            runOnUiThread(() -> updateDownloadUi(doneNow, totalNow));
+                            // Only repaint when the percentage
+                            // actually moves — a 26 MB app would
+                            // otherwise queue hundreds of no-op
+                            // UI updates behind the download.
+                            int pct = total > 0
+                                    ? (int) Math.min(100, done * 100 / total) : -1;
+                            if (pct != lastPct) {
+                                lastPct = pct;
+                                final long doneNow = done;
+                                final long totalNow = total;
+                                runOnUiThread(() -> updateDownloadUi(doneNow, totalNow));
+                            }
                         }
                     }
                     if (downloadCancelled) {
                         part.delete();
                         failReason = null; // quiet: the user cancelled
-                    } else if (part.isFile() && part.length() > 0) {
-                        if (target.exists()) target.delete();
-                        ok = part.renameTo(target);
-                        if (!ok) failReason = "The downloaded file could not be saved.";
+                        break;
                     }
-                }
-            } catch (Exception e) {
-                if (part.exists()) part.delete();
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
-            }
-            // Safety check: when the catalogue publishes a SHA-256
-            // fingerprint for this app, the downloaded file must
-            // match it before anything installs it. A mismatch (or
-            // a file that cannot be read) deletes the download and
-            // stops here — nothing is installed from it.
-            boolean checkPassed = true;
-            if (ok && app.sha256 != null && !app.sha256.trim().isEmpty()) {
-                runOnUiThread(() -> {
-                    if (dlText != null) dlText.setText("Checking the downloaded file…");
-                });
-                String actual = sha256Hex(target);
-                if (actual == null || !actual.equalsIgnoreCase(app.sha256.trim())) {
-                    target.delete();
-                    checkPassed = false;
+                    // A stream that ends early is a broken file,
+                    // however politely it ended: the byte count
+                    // must match what the server declared (or the
+                    // catalogue's published size when it did not).
+                    long expected = declared > 0 ? declared : app.apkSizeBytes;
+                    if (done <= 0 || (expected > 0 && done != expected)) {
+                        part.delete();
+                        failReason = "The download did not finish. Check your connection and try again.";
+                        continue;
+                    }
+                    if (target.exists()) target.delete();
+                    if (!part.renameTo(target)) {
+                        failReason = "The downloaded file could not be saved.";
+                        continue;
+                    }
+                    // Safety check: when the catalogue publishes
+                    // a SHA-256 fingerprint, the file must match
+                    // it. A mismatch deletes this copy and tries
+                    // the next link; nothing installs from it.
+                    if (app.sha256 != null && !app.sha256.trim().isEmpty()) {
+                        runOnUiThread(() -> {
+                            if (dlText != null) dlText.setText("Checking the downloaded file…");
+                        });
+                        String actual = sha256Hex(target);
+                        if (actual == null
+                                || !actual.equalsIgnoreCase(app.sha256.trim())) {
+                            target.delete();
+                            checkPassed = false;
+                            continue;
+                        }
+                    }
+                    checkPassed = true;
+                    ok = true;
+                } catch (Throwable e) {
+                    if (part.exists()) part.delete();
+                } finally {
+                    if (conn != null) conn.disconnect();
                 }
             }
 
@@ -2286,8 +2373,13 @@ public class MainActivity extends Activity {
             // out loud — the user is never left stuck.
             boolean silentDone = false;
             String silentWhy = null;
-            String silentMode = (ok && checkPassed)
-                    ? PrivAccess.readyMode(MainActivity.this) : null;
+            String silentMode = null;
+            try {
+                silentMode = (ok && checkPassed)
+                        ? PrivAccess.readyMode(MainActivity.this) : null;
+            } catch (Throwable ignored) {
+                silentMode = null;
+            }
             if (silentMode != null) {
                 runOnUiThread(() -> {
                     if (dlText != null) dlText.setText("Installing…");
@@ -2296,7 +2388,7 @@ public class MainActivity extends Activity {
                     PrivAccess.backendFor(MainActivity.this, silentMode)
                             .install(in, app.id + ".apk");
                     silentDone = true;
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     silentWhy = e.getMessage() != null ? e.getMessage()
                             : "The helper could not be reached.";
                     PrivAccess.invalidate();
@@ -2315,12 +2407,12 @@ public class MainActivity extends Activity {
                     showDetailPage(app, false);
                 }
                 if (!success) {
-                    if (reason != null) toast(reason);
-                    return;
-                }
-                if (!passed) {
-                    toast("The downloaded file did not pass its safety check, "
-                            + "so it was not installed. Please try again.");
+                    if (!passed) {
+                        toast("The downloaded file did not pass its safety check, "
+                                + "so it was not installed. Please try again.");
+                    } else if (reason != null) {
+                        toast(reason);
+                    }
                     return;
                 }
                 if (silentOk) {
@@ -2333,6 +2425,18 @@ public class MainActivity extends Activity {
                 }
                 launchInstaller(ApkProvider.uriFor(MainActivity.this, target));
             });
+          } catch (Throwable e) {
+            // Fault-isolated: whatever went wrong, the Hub must
+            // not stay stuck believing a download is running.
+            runOnUiThread(() -> {
+                downloading = false;
+                downloadingId = null;
+                if (detailApp != null && detailApp.id.equals(app.id)) {
+                    showDetailPage(app, false);
+                }
+                toast("The download did not finish. Check your connection and try again.");
+            });
+          }
         }, "hub-download").start();
     }
 
@@ -2416,7 +2520,7 @@ public class MainActivity extends Activity {
             case "ktaskzj":
                 return R.drawable.ic_app_ktask;
             case "gxgalaxy":
-                return R.drawable.ic_app_gx;
+                return R.drawable.ic_app_gxgalaxy;
             case "ziijhayhub":
                 return R.drawable.ic_app_hub;
             case "ziijhaydupe":
@@ -2426,6 +2530,31 @@ public class MainActivity extends Activity {
             default:
                 return R.drawable.ic_app_default;
         }
+    }
+
+    /**
+     * Shows the app's icon: the bundled copy at once (so the page
+     * is never blank or broken offline), then the catalogue's
+     * current icon picture over it when that loads. The picture
+     * cache is keyed by link, so a newly published icon (a new
+     * -v2 link) is fetched fresh instead of a stale copy being
+     * served — icons stay current without a Hub update.
+     */
+    private void bindIcon(final ImageView view, CatalogApp app) {
+        view.setImageResource(iconFor(app));
+        if (app.icon == null || app.icon.trim().isEmpty()) return;
+        final String url = app.icon.trim();
+        view.setTag(url);
+        Bitmap cached = ImageCache.get(url);
+        if (cached != null) {
+            view.setImageBitmap(cached);
+            return;
+        }
+        ImageCache.load(url, bmp -> {
+            if (bmp != null && url.equals(view.getTag())) {
+                view.setImageBitmap(bmp);
+            }
+        });
     }
 
     private LinearLayout card() {
