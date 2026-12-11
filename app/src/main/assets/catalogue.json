@@ -77,7 +77,7 @@
     {
       "apkSizeBytes": 0,
       "description": "ZiiJhay Hub is the front door for all of ZiiJhay's apps. It lists every app he has made, explains what each one is for in simple words, shows a step-by-step guide for each, and keeps them up to date — when a newer version of an app comes out, the Hub shows you what is new and offers the update.",
-      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/hub-v0.10/ZiiJhayHub.apk",
+      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/hub-v0.11/ZiiJhayHub.apk",
       "icon": "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/icons/ziijhayhub.png",
       "id": "ziijhayhub",
       "minAndroid": "8.0",
@@ -97,10 +97,10 @@
         "Tap Install to download the app, or Open if you already have it.",
         "When an update is ready, the app shows an Update found card — tap Download and install, or Skip for now."
       ],
-      "versionCode": 10,
-      "versionName": "0.10",
+      "versionCode": 11,
+      "versionName": "0.11",
       "video": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/hub-v0.9/ZiiJhayHub_Ad.mp4",
-      "whatsNew": "ZiiJHayDupe joins the family with her real icon built in — all six apps now show their own artwork. The bundled offline app list is refreshed to the current six apps and versions too.",
+      "whatsNew": "ZiiJHayWake joins the family with her real icon built in — all seven apps now show their own artwork. The bundled offline app list is refreshed to the current seven apps and versions too.",
       "why": [
         "One small app to install, and every ZiiJhay app is inside: what it does, why you need it, and how to use it.",
         "Updates in one place: the Hub checks for newer versions and shows the What's new notes before you download.",
@@ -193,6 +193,7 @@
       ],
       "versionCode": 9,
       "versionName": "0.9",
+      "video": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/dupe-v0.9/ZiiJHayDupe_Ad.mp4",
       "whatsNew": "Safer matching: only the same file counts as a duplicate — identical size, identical contents, and the same name. Identical contents under different names (icon-pack backups, app assets) are no longer grouped or marked, and hidden folders are skipped by default.",
       "why": [
         "Copies pile up quietly: the same song downloaded twice, photos saved again and again. ZiiJHayDupe finds them by their contents, not their names, so \"1. Example.mp3\" and \"Example.mp3\" are caught as copies.",
@@ -200,8 +201,38 @@
         "No root needed: Normal mode scans your music, photos, videos and downloads on any phone, and removed files go to the system trash first on Android 11 and up. Shizuku and Root modes can reach more of the storage — there, removal is permanent, and the app says so plainly.",
         "Clean names fixes messy downloads in bulk: track numbers and copy marks are stripped with a preview and per-file checkboxes, and anything that would collide is skipped, never overwritten."
       ]
+    },
+    {
+      "apkSizeBytes": 503345,
+      "description": "ZiiJHayWake wakes you up at your stop. Save your stop once — from your current GPS location, a pin dropped on the map, or search by name — start a trip, and sleep. The app watches GPS quietly in the background, rarely while you are far and more often as you get close to save battery, and fires a full-screen wake alert over your lock screen inside your wake radius. The trip map shows C2 standing on the road at your stop with a flag, a real road route with turn-by-turn guidance, and offline maps you can download per place. Perfect for jeepney, bus, and train rides.",
+      "downloadUrl": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/wake-v0.7/ZiiJHayWake.apk",
+      "icon": "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/icons/ziijhaywake.png",
+      "id": "ziijhaywake",
+      "minAndroid": "8.0",
+      "name": "ZiiJHayWake",
+      "package": "com.cjd.ziijhaywake",
+      "screenshots": [],
+      "sha256": "55f80c33c0c339da88fda4b115f2fde155f26ca8e712dac30daddadde0dd81c9",
+      "tagline": "Wake up at your stop — sleep on the ride, never past it.",
+      "tutorial": [
+        "Save your stop: add a place from your current GPS location, drop a pin on the map, or search for it by name. Pick your wake radius — 500 m is a good default.",
+        "Start a trip to that place before you ride, or use the Quick Settings tile for a one-tap trip to your last place.",
+        "Sleep. ZiiJHayWake checks your GPS in the background — rarely while you are far away, more often as you get close, to save battery. The trip map follows the real road route when online, with a turn-by-turn banner and steps.",
+        "Inside your wake radius, the full-screen alert fires over your lock screen. Tap I'm awake, or snooze for 2 more minutes if your stop is still a little further.",
+        "Optional, in Settings: choose Vibration only, Sound only, or Both; pick your own wake sound; download offline maps around a place; or turn on the auto-start watch so trips start by themselves when you seem to be riding."
+      ],
+      "versionCode": 7,
+      "versionName": "0.7",
+      "video": "https://github.com/ziijhayvfx/ziijhay-apps/releases/download/wake-v0.7/ZiiJHayWake_Ad.mp4",
+      "whatsNew": "New app in the family: ZiiJHayWake wakes you at your stop. Save a stop by GPS, pin, or search; trip map with C2 standing on the road at your destination; real road route with turn-by-turn banner, steps and optional voice; offline map downloads; missed-stop rescue; custom wake sound; Quick Settings tile and opt-in auto-start watch; share a trip snapshot; trip stats and history.",
+      "why": [
+        "Never sleep past your stop again: save it once, start a trip, and the full-screen alarm wakes you inside your chosen radius — vibration, sound, or both, even your own wake sound.",
+        "See the whole ride: the trip map (and a full-screen tappable map) shows C2 standing on the road at your stop with a flag, live distance, speed and ETA, and a real road route with turn-by-turn banner, steps and optional voice guidance. Honest note: the route is a driving-profile guide, so a jeepney or bus may take a slightly different road.",
+        "Works offline where it matters: the wake alarm needs no internet once a place is saved, you can download offline maps around each place, and offline trips reuse the cached route for that stop — labelled cached, never faked.",
+        "Rescue and convenience: if you pass your stop and keep moving away, a stronger missed-stop alarm tells you to get off at the next safe stop; a Quick Settings tile and an opt-in auto-start watch start trips fast; and you can share a one-time trip snapshot with distance and ETA."
+      ]
     }
   ],
-  "catalogueVersion": 8,
+  "catalogueVersion": 10,
   "updated": "2026-12-11"
 }
