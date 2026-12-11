@@ -129,7 +129,7 @@ public final class PrivAccess {
     /** Drops the cached backend and its helper, if any. */
     public static synchronized void invalidate() {
         if (cached != null) {
-            try { cached.close(); } catch (Exception ignored) { }
+            try { cached.close(); } catch (Throwable ignored) { }
             cached = null;
             cachedMode = null;
         }
@@ -204,7 +204,7 @@ public final class PrivAccess {
                 return ShizukuStatus.NEEDS_PERMISSION;
             }
             return ShizukuStatus.READY;
-        } catch (Exception e) {
+        } catch (Throwable e) {
             return ShizukuStatus.NOT_RUNNING;
         }
     }
