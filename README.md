@@ -1,5 +1,47 @@
 # ZiiJhay Hub
 
+The front door for all of Carl's Android apps — one small catalogue-driven store with verified downloads and honest per-app guides.
+
+<img src="docs/screenshot-1.png" alt="ZiiJhay Hub app list" width="260">
+<img src="docs/screenshot-2.png" alt="ZiiJhay Hub app page" width="260">
+
+## Features
+
+- **Catalogue-driven** — the app list is data, not screens. The Hub fetches a fresh catalogue on every open, so new apps and updates appear on next open, with a NEW badge on apps you have not opened yet.
+- **A friendly page per app** — what it is, why you need it, a step-by-step tutorial, screenshots, and an Install / Update / Open button that reflects what is actually on your phone.
+- **SHA-256 verified downloads** — every APK is checksum-verified before it is handed to the system installer.
+- **Update checks** — installed versions are compared against the catalogue, plus a manual "Check for updates" in Settings.
+- **Report a problem** button on each app page.
+- **Optional silent install** via Shizuku/root, off by default — the normal flow always lets you confirm on the system installer's own screen.
+- **Lightweight** — a few hundred KB, plain Android framework APIs, smooth on low-end phones.
+
+## How it works
+
+The Hub reads a single JSON catalogue published from the public [ziijhay-apps](https://github.com/ziijhayvfx/ziijhay-apps) repository. Each catalogue entry carries the app's name, description, tutorial, version, download link, and SHA-256 checksum. The Hub renders pages from that data, downloads the APK you choose, verifies its checksum, and only then offers it to the Android installer.
+
+## Requirements
+
+- Android 8.0 or newer.
+- **No root needed.** Root/Shizuku are only for the optional silent-install feature.
+- Internet access to fetch the catalogue and download apps.
+
+## Download
+
+Get ZiiJhay Hub through **ZiiJhay Hub**, or directly from the public releases catalogue:
+<https://github.com/ziijhayvfx/ziijhay-apps>
+
+Downloads there are SHA-256 verified by the Hub before install.
+
+## Credit
+
+Made by Carl Justine Dagohoy / ZiiJHayy
+
+---
+
+## Development notes & changelog
+
+The original project notes follow, preserved in full.
+
 The front door for all of Carl's apps. One small app that lists
 everything he has made — starting with **ZiiJhayHatch** and
 **ZiiJhayPack** — and gives each app a friendly page of its own:
