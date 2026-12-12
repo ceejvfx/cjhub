@@ -7,7 +7,15 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.18
+- Version: 0.19
+## What's new in 0.19
+
+Back stays inside the Hub: from an app page or Settings, Back
+returns to the Apps tab; dialogs and the full-screen screenshot
+viewer close first; only on the Apps tab does Back leave, after
+a second press ("Press back again to exit"). Predictive back
+on Android 13+.
+
 ## What's new in 0.18
 
 Less scrolling, help in one place:

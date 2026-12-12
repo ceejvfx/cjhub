@@ -36,7 +36,7 @@ echo "## aapt2 compile + link"
     --manifest "$M/AndroidManifest.xml" \
     -A app/src/main/assets \
     --min-sdk-version 26 --target-sdk-version 34 \
-    --version-code 18 --version-name 0.18 \
+    --version-code 19 --version-name 0.19 \
     --java "$M/gen" "$M/res.zip"
 
 echo "## javac"

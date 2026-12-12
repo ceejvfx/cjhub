@@ -132,4 +132,11 @@ PASS  check label is the one shared wording
 PASS  guide/help/empty state carry the offline line
 PASS  help covers install, update and troubleshooting
 PASS  no emojis in guide/help text
+PASS  back: open viewer/dialog closes first
+PASS  back: detail page returns to Apps tab
+PASS  back: Settings returns to Apps tab
+PASS  back: first press on Apps tab only asks
+PASS  back: second press inside window exits
+PASS  back: stale first press does not exit
+PASS  back: detail wins over a pending exit press
 RESULT: PASS

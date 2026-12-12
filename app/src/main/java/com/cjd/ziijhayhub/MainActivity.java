@@ -132,6 +132,15 @@ public class MainActivity extends Activity {
     private CatalogApp detailApp;
     private boolean onSettings;
 
+    // Back navigation (BackLogic): the full-screen screenshot
+    // viewer while it is open, when Back was last pressed on
+    // the Apps tab (double-back-to-exit), and the framework
+    // predictive-back callback on Android 13+ (kept as Object
+    // so older phones never load that class).
+    private Dialog shotViewer;
+    private long lastRootBackAtMs;
+    private Object backCallback;
+
     // Automatic update checks: at most one per interval, online only.
     private static final long UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private boolean updateCheckRunning;
@@ -210,6 +219,7 @@ public class MainActivity extends Activity {
         applyAppearance();
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        registerBackCallback();
 
         contentRoot = findViewById(R.id.contentRoot);
         stickyPrimary = findViewById(R.id.stickyPrimary);
@@ -320,12 +330,12 @@ public class MainActivity extends Activity {
             SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
             long seen = prefs.getLong(CatalogStore.KEY_LAST_SEEN_VERSION, 0L);
             if (seen >= current) return;
-            String body = "Less scrolling: compact app rows, the main "
-                    + "action stays pinned on each app page, and details "
-                    + "open only when you tap them. All instructions now "
-                    + "live inside the Help button, not spread across "
-                    + "the screens. Works offline \u2014 online just "
-                    + "makes it better.";
+            String body = "Back now stays inside the Hub: from an "
+                    + "app page or Settings it returns to the Apps "
+                    + "tab, dialogs close first, and only on the "
+                    + "Apps tab does pressing Back twice leave. "
+                    + "Works offline \u2014 online just makes it "
+                    + "better.";
             CatalogApp self = hubCatalogEntry();
             if (self != null && self.versionCode == current
                     && !self.whatsNew.isEmpty()) {
@@ -476,17 +486,70 @@ public class MainActivity extends Activity {
         outState.putBoolean("onSettings", onSettings);
     }
 
-    /** Back goes to the app list from a detail page or Settings;
-     *  only on the list itself does it leave the Hub. */
+    /**
+     * Back moves one step inside the Hub first (BackLogic):
+     * screenshot viewer / dialog closes, a detail page or
+     * Settings returns to the Apps tab, and only on the Apps
+     * tab does Back leave — after a second press within two
+     * seconds ("Press back again to exit"). Dialogs handle
+     * their own Back on every Android version; the viewer is
+     * tracked here too so it closes even if this runs first.
+     */
+    private void handleBack() {
+        boolean overlay = shotViewer != null && shotViewer.isShowing();
+        long now = System.currentTimeMillis();
+        BackLogic.Action action = BackLogic.decide(overlay,
+                detailApp != null, onSettings, now, lastRootBackAtMs);
+        switch (action) {
+            case DISMISS_OVERLAY:
+                shotViewer.dismiss();
+                break;
+            case BACK_TO_APPS:
+                lastRootBackAtMs = 0;
+                clearDetailBadge();
+                onSettings = false;
+                showAppsPage(true);
+                break;
+            case EXIT:
+                finish();
+                break;
+            default:
+                lastRootBackAtMs = now;
+                toast("Press back again to exit");
+                break;
+        }
+    }
+
+    /** Android 13+: predictive back through the framework
+     *  dispatcher (no library needed). The callback is
+     *  registered once here; dialogs shown later register
+     *  their own on top, so Back closes them first. Older
+     *  phones use onBackPressed below. */
+    private void registerBackCallback() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        android.window.OnBackInvokedCallback cb = this::handleBack;
+        backCallback = cb;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                cb);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (backCallback != null
+                && android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher()
+                    .unregisterOnBackInvokedCallback(
+                            (android.window.OnBackInvokedCallback)
+                                    backCallback);
+            backCallback = null;
+        }
+        super.onDestroy();
+    }
+
     @Override
     public void onBackPressed() {
-        if (detailApp != null || onSettings) {
-            clearDetailBadge();
-            onSettings = false;
-            showAppsPage(true);
-        } else {
-            super.onBackPressed();
-        }
+        handleBack();
     }
 
     // ------------------------------------------------------------------
@@ -1110,6 +1173,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void showDetailPage(final CatalogApp app, boolean animate) {
+        lastRootBackAtMs = 0;
         navFromRight = true;
         detailApp = app;
         onSettings = false;
@@ -1936,6 +2000,10 @@ public class MainActivity extends Activity {
      *  status-bar crop as the strip applies here too. */
     private void showShotViewer(final Bitmap bmp) {
         Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        shotViewer = dialog;
+        dialog.setOnDismissListener(d -> {
+            if (shotViewer == dialog) shotViewer = null;
+        });
         final ImageView iv = new ImageView(this);
         iv.setImageBitmap(bmp);
         iv.setScaleType(ImageView.ScaleType.MATRIX);
@@ -1986,6 +2054,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void showSettingsPage(boolean animate) {
+        lastRootBackAtMs = 0;
         releaseAdPlayer();
         setTabBar(true);
         contentRoot.removeAllViews();

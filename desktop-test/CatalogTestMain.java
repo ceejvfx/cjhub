@@ -1,3 +1,4 @@
+import com.cjd.ziijhayhub.BackLogic;
 import com.cjd.ziijhayhub.Catalog;
 import com.cjd.ziijhayhub.CatalogApp;
 import com.cjd.ziijhayhub.SeenApps;
@@ -229,6 +230,29 @@ public class CatalogTestMain {
                 "help covers install, update and troubleshooting");
         check(guideAll.codePoints().allMatch(cp -> cp < 0x1F000 && cp != 0x2764),
                 "no emojis in guide/help text");
+
+        // BackLogic (v0.19): Back stays inside the Hub.
+        check(BackLogic.decide(true, true, false, 1000, 0)
+                == BackLogic.Action.DISMISS_OVERLAY,
+                "back: open viewer/dialog closes first");
+        check(BackLogic.decide(false, true, false, 1000, 0)
+                == BackLogic.Action.BACK_TO_APPS,
+                "back: detail page returns to Apps tab");
+        check(BackLogic.decide(false, false, true, 1000, 0)
+                == BackLogic.Action.BACK_TO_APPS,
+                "back: Settings returns to Apps tab");
+        check(BackLogic.decide(false, false, false, 1000, 0)
+                == BackLogic.Action.CONFIRM_EXIT,
+                "back: first press on Apps tab only asks");
+        check(BackLogic.decide(false, false, false, 2500, 1000)
+                == BackLogic.Action.EXIT,
+                "back: second press inside window exits");
+        check(BackLogic.decide(false, false, false, 3001, 1000)
+                == BackLogic.Action.CONFIRM_EXIT,
+                "back: stale first press does not exit");
+        check(BackLogic.decide(false, true, false, 1500, 1000)
+                == BackLogic.Action.BACK_TO_APPS,
+                "back: detail wins over a pending exit press");
 
         System.out.println(failures == 0 ? "RESULT: PASS" : "RESULT: FAIL (" + failures + ")");
         if (failures > 0) System.exit(1);
