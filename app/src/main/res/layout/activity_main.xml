@@ -17,11 +17,26 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingLeft="20dp"
-            android:paddingRight="20dp"
-            android:paddingTop="18dp"
-            android:paddingBottom="120dp" />
+            android:paddingLeft="16dp"
+            android:paddingRight="16dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="170dp" />
     </ScrollView>
+
+    <!-- Sticky primary action (app detail pages only). -->
+    <Button
+        android:id="@+id/stickyPrimary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginLeft="16dp"
+        android:layout_marginRight="16dp"
+        android:layout_marginBottom="82dp"
+        android:background="@drawable/btn_primary"
+        android:elevation="8dp"
+        android:textAllCaps="false"
+        android:textSize="16sp"
+        android:visibility="gone" />
 
     <!-- Floating frosted pill tab bar: Apps / Settings. -->
     <LinearLayout
@@ -40,7 +55,7 @@
         <FrameLayout
             android:id="@+id/tabApps"
             android:layout_width="92dp"
-            android:layout_height="54dp">
+            android:layout_height="50dp">
 
             <View
                 android:id="@+id/pillApps"
@@ -72,7 +87,7 @@
         <FrameLayout
             android:id="@+id/tabSettings"
             android:layout_width="92dp"
-            android:layout_height="54dp">
+            android:layout_height="50dp">
 
             <View
                 android:id="@+id/pillSettings"
