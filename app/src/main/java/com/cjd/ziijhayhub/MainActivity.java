@@ -114,6 +114,12 @@ public class MainActivity extends Activity {
 
     private LinearLayout contentRoot;
     private ScrollView scrollMain;
+    private Button stickyPrimary;
+    // When set, section()/addSpaced() build into this expandable
+    // body instead of the page root (less scrolling, v0.18).
+    private LinearLayout contentTarget;
+    private final java.util.Set<String> expandedSections =
+            new java.util.HashSet<>();
     private View pillApps;
     private View pillSettings;
     private ImageView icApps;
@@ -206,6 +212,7 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         contentRoot = findViewById(R.id.contentRoot);
+        stickyPrimary = findViewById(R.id.stickyPrimary);
         scrollMain = findViewById(R.id.scrollMain);
         pillApps = findViewById(R.id.pillApps);
         pillSettings = findViewById(R.id.pillSettings);
@@ -313,11 +320,12 @@ public class MainActivity extends Activity {
             SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
             long seen = prefs.getLong(CatalogStore.KEY_LAST_SEEN_VERSION, 0L);
             if (seen >= current) return;
-            String body = "Simpler to use: the Apps tab starts with your "
-                    + "one next step (Update all, your first install, or "
-                    + "Check for updates), Settings starts with Help, and "
-                    + "the same words name the same action everywhere. "
-                    + "Works offline \u2014 online just makes it better.";
+            String body = "Less scrolling: compact app rows, the main "
+                    + "action stays pinned on each app page, and details "
+                    + "open only when you tap them. All instructions now "
+                    + "live inside the Help button, not spread across "
+                    + "the screens. Works offline \u2014 online just "
+                    + "makes it better.";
             CatalogApp self = hubCatalogEntry();
             if (self != null && self.versionCode == current
                     && !self.whatsNew.isEmpty()) {
@@ -351,11 +359,52 @@ public class MainActivity extends Activity {
     }
 
     private void showGuide() {
+        showHelp(null);
+    }
+
+    /** The one Help button's home: every instruction lives in
+     *  here, not spread across the main screens. On an app page
+     *  it also carries that app's how-to steps. */
+    private void showHelp(CatalogApp app) {
+        StringBuilder sb = new StringBuilder();
+        if (app != null) {
+            sb.append("How to use ").append(app.name).append("\n");
+            if (!app.tutorial.isEmpty()) {
+                for (int i = 0; i < app.tutorial.size(); i++) {
+                    sb.append(i + 1).append("  ")
+                            .append(app.tutorial.get(i)).append("\n");
+                }
+            } else {
+                sb.append("Open it from this page after installing; "
+                        + "its own Help button explains the rest.\n");
+            }
+            if (!app.why.isEmpty()) {
+                sb.append("\nWhy it helps\n");
+                for (String w : app.why) {
+                    sb.append("\u2022 ").append(w).append("\n");
+                }
+            }
+            sb.append("\n");
+        }
+        sb.append(StartGuide.GUIDE_TEXT).append("\n\n")
+                .append(StartGuide.HELP_TEXT);
+        ScrollView scroll = new ScrollView(this);
+        TextView body = text(sb.toString(), 15, false, R.attr.appInk);
+        body.setPadding(dp(22), dp(10), dp(22), dp(10));
+        scroll.addView(body);
         new AlertDialog.Builder(this)
-                .setTitle("How CJ Hub works")
-                .setMessage(StartGuide.GUIDE_TEXT)
+                .setTitle(app == null ? "Help" : "Help \u00B7 " + app.name)
+                .setView(scroll)
                 .setPositiveButton("Got it", null)
                 .show();
+    }
+
+    private Button helpButton(CatalogApp app) {
+        Button b = softButton("Help");
+        b.setTextSize(14);
+        b.setPadding(dp(18), dp(6), dp(18), dp(6));
+        b.setOnClickListener(v -> showHelp(app));
+        return b;
     }
 
     @Override
@@ -735,18 +784,8 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.addView(text("Update found — " + app.name + " v" + app.versionNameFor(betaOn()) + (app.useBeta(betaOn()) ? " (beta)" : ""),
                 16, true, R.attr.appInk));
-        if (!app.whatsNewFor(betaOn()).isEmpty()) {
-            TextView label = text("What's new", 13, true, R.attr.appAccent);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(10);
-            c.addView(label, lp);
-            TextView body = text(app.whatsNewFor(betaOn()), 14.5f, false, R.attr.appInk);
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            bp.topMargin = dp(3);
-            c.addView(body, bp);
-        }
+        // What's-new text lives on the app page (expandable),
+        // not in this card \u2014 the card is just the action.
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         Button dl = new Button(this);
@@ -766,7 +805,7 @@ public class MainActivity extends Activity {
         row.addView(skip, sp);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.topMargin = dp(14);
+        rp.topMargin = dp(10);
         c.addView(row, rp);
         return c;
     }
@@ -800,6 +839,8 @@ public class MainActivity extends Activity {
         releaseAdPlayer();
         setTabBar(false);
         contentRoot.removeAllViews();
+        contentTarget = null;
+        if (stickyPrimary != null) stickyPrimary.setVisibility(View.GONE);
         mascot = null;
 
         // Greeting header: a rich gradient card, hosted by the
@@ -809,7 +850,7 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setBackgroundResource(R.drawable.header_gradient);
         header.setElevation(dp(3));
-        header.setPadding(dp(18), dp(16), dp(10), dp(16));
+        header.setPadding(dp(16), dp(10), dp(8), dp(10));
         contentRoot.addView(header, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -817,30 +858,36 @@ public class MainActivity extends Activity {
         htexts.setOrientation(LinearLayout.VERTICAL);
         header.addView(htexts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView title = text("CJ Hub", 30, true, R.attr.appInk);
+        TextView title = text("CJ Hub", 25, true, R.attr.appInk);
         title.setTextColor(0xFFFFFFFF);
         htexts.addView(title);
-        TextView hsub = text("All of CJVFX's apps in one place. Tap an app to see what it does, why it helps, and how to use it.",
-                14, false, R.attr.appInk);
+        TextView hsub = text("All CJVFX apps in one place",
+                13, false, R.attr.appInk);
         hsub.setTextColor(0xE6FFFFFF);
         LinearLayout.LayoutParams hsp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hsp.topMargin = dp(5);
+        hsp.topMargin = dp(2);
         htexts.addView(hsub, hsp);
 
         HubMascotView m = new HubMascotView(this);
-        header.addView(m, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        header.addView(m, new LinearLayout.LayoutParams(dp(64), dp(64)));
         mascot = m;
 
-        // Offline-first, said plainly and once: everything here
-        // works with no connection (bundled/cached catalogue and
-        // icons); being online only makes the list fresher.
-        TextView netLine = softText(isOnline()
-                ? "Online: fresher updates \u00b7 Works offline \u2014 online just makes it better"
-                : "Works offline \u2014 online just makes it better (fresher updates)",
-                12.5f, 10);
-        netLine.setGravity(Gravity.CENTER);
-        contentRoot.addView(netLine);
+        LinearLayout helpRow = new LinearLayout(this);
+        helpRow.setOrientation(LinearLayout.HORIZONTAL);
+        helpRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tiny = softText(isOnline()
+                ? "Works offline \u00B7 online: fresher updates"
+                : "Works offline \u2014 online just makes it better",
+                12, 0);
+        helpRow.addView(tiny, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        helpRow.addView(helpButton(null));
+        LinearLayout.LayoutParams hrp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        hrp.topMargin = dp(8);
+        contentRoot.addView(helpRow, hrp);
 
         // Start here: the one main action, one tap from home
         // (StartGuide decides which; never a dead button).
@@ -858,28 +905,9 @@ public class MainActivity extends Activity {
         final int next = StartGuide.nextAction(catalog.apps.size(),
                 installedOthers, updates, queueActive);
         final CatalogApp firstApp = firstNotInstalled;
-        LinearLayout start = card();
-        if (next == StartGuide.UPDATE_ALL
-                || next == StartGuide.STOP_UPDATE_ALL) {
-            start.setBackgroundResource(R.drawable.warn_bg);
-        }
-        start.addView(text("Start here", 16, true,
-                next == StartGuide.UPDATE_ALL
-                        || next == StartGuide.STOP_UPDATE_ALL
-                        ? R.attr.appWarnInk : R.attr.appInk));
-        TextView startBody = text(StartGuide.nextText(next, updates,
-                        updateQueue.size()), 14, false,
-                next == StartGuide.UPDATE_ALL
-                        || next == StartGuide.STOP_UPDATE_ALL
-                        ? R.attr.appWarnInk : R.attr.appInkSoft);
-        LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        sbp.topMargin = dp(4);
-        start.addView(startBody, sbp);
         final Button startBtn = new Button(this);
         startBtn.setAllCaps(false);
-        startBtn.setTextSize(15);
+        startBtn.setTextSize(16);
         startBtn.setBackgroundResource(R.drawable.btn_primary);
         startBtn.setTextColor(attrColor(R.attr.appAccentInk));
         startBtn.setText(StartGuide.nextLabel(next, updates,
@@ -913,21 +941,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        sblp.topMargin = dp(12);
-        start.addView(startBtn, sblp);
-        addSpaced(start, 10);
+        sblp.topMargin = dp(8);
+        contentRoot.addView(startBtn, sblp);
 
         // Empty list: say why, and offer the way out right here.
         if (catalog.apps.isEmpty()) {
             LinearLayout empty = card();
             empty.addView(text(StartGuide.EMPTY_TITLE, 16, true, R.attr.appInk));
-            TextView emptyBody = text(StartGuide.EMPTY_TEXT, 14, false,
-                    R.attr.appInkSoft);
-            LinearLayout.LayoutParams ebp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            ebp.topMargin = dp(4);
-            empty.addView(emptyBody, ebp);
             Button emptyBtn = softButton(StartGuide.LABEL_CHECK);
             emptyBtn.setOnClickListener(v -> {
                 if (manualCheckRunning) return;
@@ -943,25 +963,25 @@ public class MainActivity extends Activity {
                     }
                 });
             });
-            empty.addView(emptyBtn, fullWidth(12));
-            addSpaced(empty, 10);
+            empty.addView(emptyBtn, fullWidth(8));
+            addSpaced(empty, 8);
         }
 
         for (CatalogApp app : catalog.apps) {
             if (updatePromptWanted(app)) {
-                addSpaced(updateCard(app), 10);
+                addSpaced(updateCard(app), 8);
             }
         }
 
         for (CatalogApp app : catalog.apps) {
-            addSpaced(appRow(app), 10);
+            addSpaced(appRow(app), 8);
         }
 
         String src = catalogFromDownload
                 ? "App list: the downloaded copy"
                 : "App list: built into the Hub";
         if (!catalog.updated.isEmpty()) src += " · " + catalog.updated;
-        TextView foot = softText(src, 12.5f, 14);
+        TextView foot = softText(src, 12, 10);
         foot.setGravity(Gravity.CENTER);
         contentRoot.addView(foot);
 
@@ -976,7 +996,7 @@ public class MainActivity extends Activity {
         refresh.setTextColor(attrColor(R.attr.appAccent));
         refresh.setGravity(Gravity.CENTER);
         refresh.setClickable(true);
-        refresh.setPadding(0, dp(10), 0, dp(10));
+        refresh.setPadding(0, dp(6), 0, dp(6));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.topMargin = dp(6);
@@ -998,14 +1018,6 @@ public class MainActivity extends Activity {
             });
         });
 
-        if (CatalogStore.remoteUrl(this).isEmpty()) {
-            TextView tip = softText(
-                    "New apps and updates appear here on their own — the Hub checks the CJVFX app list every time it opens.",
-                    12.5f, 4);
-            tip.setGravity(Gravity.CENTER);
-            contentRoot.addView(tip);
-        }
-
         finishPage(animate);
     }
 
@@ -1015,25 +1027,25 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackgroundResource(R.drawable.card_bg);
         row.setElevation(dp(2));
-        row.setPadding(dp(16), dp(14), dp(12), dp(14));
+        row.setPadding(dp(12), dp(9), dp(8), dp(9));
         row.setClickable(true);
 
         ImageView icon = new ImageView(this);
         bindIcon(icon, app);
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(56), dp(56));
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(44), dp(44));
         row.addView(icon, ip);
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tp.leftMargin = dp(14);
+        tp.leftMargin = dp(11);
         row.addView(texts, tp);
 
         LinearLayout nameRow = new LinearLayout(this);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         nameRow.setGravity(Gravity.CENTER_VERTICAL);
-        nameRow.addView(text(app.name, 17, true, R.attr.appInk));
+        nameRow.addView(text(app.name, 16, true, R.attr.appInk));
         if (newAppIds.contains(app.id)) {
             TextView badge = newBadge();
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
@@ -1043,9 +1055,11 @@ public class MainActivity extends Activity {
             nameRow.addView(badge, blp);
         }
         texts.addView(nameRow);
-        TextView tag = softText(app.tagline, 13.5f, 2);
+        TextView tag = softText(app.tagline, 13, 1);
+        tag.setMaxLines(1);
+        tag.setEllipsize(android.text.TextUtils.TruncateAt.END);
         texts.addView(tag);
-        texts.addView(statusChip(app, 6));
+        texts.addView(statusChip(app, 4));
 
         ImageView chev = new ImageView(this);
         chev.setImageResource(R.drawable.ic_chevron);
@@ -1083,7 +1097,7 @@ public class MainActivity extends Activity {
         chip.setTypeface(Typeface.DEFAULT_BOLD);
         chip.setTextColor(attrColor(ink));
         chip.setBackgroundResource(bg);
-        chip.setPadding(dp(10), dp(4), dp(10), dp(4));
+        chip.setPadding(dp(8), dp(2), dp(8), dp(2));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(topMargin);
@@ -1102,6 +1116,7 @@ public class MainActivity extends Activity {
         releaseAdPlayer();
         setTabBar(false);
         contentRoot.removeAllViews();
+        contentTarget = null;
         mascot = null;
         dlBlock = null;
         dlBar = null;
@@ -1114,12 +1129,18 @@ public class MainActivity extends Activity {
         back.setTextSize(16);
         back.setTextColor(attrColor(R.attr.appAccent));
         back.setClickable(true);
-        back.setPadding(0, dp(2), dp(8), dp(10));
+        back.setPadding(0, dp(2), dp(8), dp(6));
         back.setOnClickListener(v -> {
             clearDetailBadge();
             showAppsPage(true);
         });
-        contentRoot.addView(back);
+        LinearLayout backRow = new LinearLayout(this);
+        backRow.setOrientation(LinearLayout.HORIZONTAL);
+        backRow.setGravity(Gravity.CENTER_VERTICAL);
+        backRow.addView(back, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        backRow.addView(helpButton(app));
+        contentRoot.addView(backRow);
 
         // Header.
         LinearLayout head = new LinearLayout(this);
@@ -1127,17 +1148,17 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(this);
         bindIcon(icon, app);
-        head.addView(icon, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        head.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
         LinearLayout ht = new LinearLayout(this);
         ht.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams htp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        htp.leftMargin = dp(16);
+        htp.leftMargin = dp(12);
         head.addView(ht, htp);
         LinearLayout nameRow = new LinearLayout(this);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         nameRow.setGravity(Gravity.CENTER_VERTICAL);
-        nameRow.addView(text(app.name, 24, true, R.attr.appInk));
+        nameRow.addView(text(app.name, 21, true, R.attr.appInk));
         if (newAppIds.contains(app.id)) {
             TextView badge = newBadge();
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
@@ -1147,7 +1168,7 @@ public class MainActivity extends Activity {
             nameRow.addView(badge, blp);
         }
         ht.addView(nameRow);
-        ht.addView(softText(app.tagline, 14.5f, 3));
+        ht.addView(softText(app.tagline, 13.5f, 2));
         contentRoot.addView(head);
 
         // Status line.
@@ -1167,7 +1188,7 @@ public class MainActivity extends Activity {
                 statusLine = "Not installed yet";
                 break;
         }
-        TextView st = softText(statusLine, 14, 10);
+        TextView st = softText(statusLine, 13.5f, 6);
         contentRoot.addView(st);
 
         // Update prompt card — only for an update the user has
@@ -1175,7 +1196,7 @@ public class MainActivity extends Activity {
         if (updatePromptWanted(app)) {
             LinearLayout.LayoutParams ucp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            ucp.topMargin = dp(12);
+            ucp.topMargin = dp(8);
             contentRoot.addView(updateCard(app), ucp);
         }
 
@@ -1187,7 +1208,7 @@ public class MainActivity extends Activity {
         primary.setTextColor(attrColor(R.attr.appAccentInk));
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pp.topMargin = dp(12);
+        pp.topMargin = dp(8);
         contentRoot.addView(primary, pp);
         dlPrimary = primary;
 
@@ -1198,6 +1219,15 @@ public class MainActivity extends Activity {
             primary.setText(status == Status.UPDATE
                     ? "Update to version " + app.versionNameFor(betaOn()) : StartGuide.LABEL_INSTALL);
             primary.setOnClickListener(v -> onInstallTapped(app));
+        }
+
+        // Sticky primary: same action, pinned above the tab bar
+        // so it never scrolls away.
+        if (stickyPrimary != null) {
+            stickyPrimary.setText(primary.getText());
+            stickyPrimary.setEnabled(true);
+            stickyPrimary.setVisibility(View.VISIBLE);
+            stickyPrimary.setOnClickListener(v -> primary.performClick());
         }
 
         // No-link note (hidden until needed).
@@ -1247,36 +1277,43 @@ public class MainActivity extends Activity {
         dlBar = bar;
         dlText = dt;
 
-        // Secondary actions.
+        // Secondary actions, side by side.
+        LinearLayout secRow = new LinearLayout(this);
+        secRow.setOrientation(LinearLayout.HORIZONTAL);
         if (status == Status.UPDATE) {
             Button open = softButton(StartGuide.LABEL_OPEN);
             open.setOnClickListener(v -> openApp(app));
-            contentRoot.addView(open, fullWidth(10));
+            secRow.addView(open, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         Button fromFile = softButton("Install from a file");
         fromFile.setOnClickListener(v -> pickApkFile());
-        contentRoot.addView(fromFile, fullWidth(10));
+        LinearLayout.LayoutParams ffp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (secRow.getChildCount() > 0) ffp.leftMargin = dp(8);
+        secRow.addView(fromFile, ffp);
+        LinearLayout.LayoutParams secLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        secLp.topMargin = dp(8);
+        contentRoot.addView(secRow, secLp);
 
-        // Sections.
-        section("About this app");
+        // Sections: expandable, closed by default. How-to steps
+        // live in the Help button, not on this page.
+        contentTarget = expandable("About this app", false);
         bodyCard(app.description);
-
-        if (!app.video.isEmpty()) {
-            buildVideoBlock(app);
+        if (!app.video.isEmpty() || !app.screenshots.isEmpty()) {
+            contentTarget = expandable("Watch & screenshots", false);
+            if (!app.video.isEmpty()) buildVideoBlock(app);
+            if (!app.screenshots.isEmpty()) buildScreenshotStrip(app);
         }
-
-        if (!app.screenshots.isEmpty()) {
-            buildScreenshotStrip(app);
-        }
-
         if (!app.why.isEmpty()) {
-            section("Why you need it");
+            contentTarget = expandable("Why you need it", false);
             LinearLayout whyCard = card();
             for (int i = 0; i < app.why.size(); i++) {
                 LinearLayout line = new LinearLayout(this);
                 line.setOrientation(LinearLayout.HORIZONTAL);
-                TextView dot = text("•", 15, true, R.attr.appAccent);
-                line.addView(dot);
+                line.addView(text("\u2022", 15, true, R.attr.appAccent));
                 TextView t = text(app.why.get(i), 14.5f, false, R.attr.appInk);
                 LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -1291,49 +1328,15 @@ public class MainActivity extends Activity {
                 }
                 whyCard.addView(line);
             }
-            addSpaced(whyCard, 8);
+            addSpaced(whyCard, 6);
         }
-
-        if (!app.tutorial.isEmpty()) {
-            section("How to use it");
-            LinearLayout steps = card();
-            for (int i = 0; i < app.tutorial.size(); i++) {
-                LinearLayout line = new LinearLayout(this);
-                line.setOrientation(LinearLayout.HORIZONTAL);
-                TextView num = new TextView(this);
-                num.setText(String.valueOf(i + 1));
-                num.setTextSize(13);
-                num.setTypeface(Typeface.DEFAULT_BOLD);
-                num.setTextColor(attrColor(R.attr.appAccentInk));
-                num.setGravity(Gravity.CENTER);
-                num.setBackgroundResource(R.drawable.step_circle);
-                LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(dp(24), dp(24));
-                np.topMargin = dp(1);
-                line.addView(num, np);
-                TextView t = text(app.tutorial.get(i), 14.5f, false, R.attr.appInk);
-                LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                lp2.leftMargin = dp(10);
-                line.addView(t, lp2);
-                if (i > 0) {
-                    LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-                    llp.topMargin = dp(10);
-                    line.setLayoutParams(llp);
-                }
-                steps.addView(line);
-            }
-            addSpaced(steps, 8);
-        }
-
         if (!app.whatsNewFor(betaOn()).isEmpty()) {
-            section("What's new in version " + app.versionNameFor(betaOn())
-                    + (app.useBeta(betaOn()) ? " (beta)" : ""));
+            contentTarget = expandable("What's new in version "
+                    + app.versionNameFor(betaOn())
+                    + (app.useBeta(betaOn()) ? " (beta)" : ""), false);
             bodyCard(app.whatsNewFor(betaOn()));
         }
-
-        section("Details");
+        contentTarget = expandable("Details", false);
         LinearLayout details = card();
         details.addView(detailRow("Version", app.versionNameFor(betaOn())
                 + (app.useBeta(betaOn()) ? " (beta channel)" : "")));
@@ -1345,24 +1348,12 @@ public class MainActivity extends Activity {
         if (!app.minAndroid.isEmpty()) {
             details.addView(detailRow("Needs", "Android " + app.minAndroid + " or newer"));
         }
-        addSpaced(details, 8);
+        addSpaced(details, 6);
+        contentTarget = null;
 
-        // Feedback for this app.
-        contentRoot.addView(softText(
-                "Found a bug? Tell us what happened so it can be fixed.", 13.5f, 16));
         Button report = softButton("Report a problem");
         report.setOnClickListener(v -> openIssues());
-        contentRoot.addView(report, fullWidth(8));
-
-        // Sign-off: the host herself, at the foot of the page.
-        HubMascotView signOff = new HubMascotView(this);
-        LinearLayout.LayoutParams sop = new LinearLayout.LayoutParams(dp(76), dp(76));
-        sop.gravity = Gravity.CENTER_HORIZONTAL;
-        sop.topMargin = dp(20);
-        contentRoot.addView(signOff, sop);
-        TextView bye = softText("That's everything about this app — thanks for stopping by.", 13.5f, 6);
-        bye.setGravity(Gravity.CENTER);
-        contentRoot.addView(bye);
+        contentRoot.addView(report, fullWidth(10));
 
         finishPage(animate);
     }
@@ -1503,12 +1494,12 @@ public class MainActivity extends Activity {
         // a layout listener after the fact; every scroll then
         // re-measured the player and its anchored controller,
         // which is what made pause and seek stick and lag.
-        int frameW = getResources().getDisplayMetrics().widthPixels - dp(40);
+        int frameW = getResources().getDisplayMetrics().widthPixels - dp(32);
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(
                 frameW, Math.round(frameW * 16f / 9f));
-        fp.topMargin = dp(14);
+        fp.topMargin = dp(8);
         fp.gravity = Gravity.CENTER_HORIZONTAL;
-        contentRoot.addView(frame, fp);
+        (contentTarget != null ? contentTarget : contentRoot).addView(frame, fp);
 
         final VideoView video = new VideoView(this);
         video.setVisibility(View.INVISIBLE);
@@ -1868,13 +1859,14 @@ public class MainActivity extends Activity {
         final LinearLayout holder = new LinearLayout(this);
         holder.setOrientation(LinearLayout.VERTICAL);
         holder.setVisibility(View.GONE);
-        contentRoot.addView(holder, new LinearLayout.LayoutParams(
+        (contentTarget != null ? contentTarget : contentRoot)
+                .addView(holder, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView t = text("Screenshots", 20, true, R.attr.appInk);
+        TextView t = text("Screenshots", 16, true, R.attr.appInk);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(22);
+        lp.topMargin = dp(10);
         lp.bottomMargin = dp(2);
         holder.addView(t, lp);
 
@@ -1997,6 +1989,8 @@ public class MainActivity extends Activity {
         releaseAdPlayer();
         setTabBar(true);
         contentRoot.removeAllViews();
+        contentTarget = null;
+        if (stickyPrimary != null) stickyPrimary.setVisibility(View.GONE);
         mascot = null;
         updateCheckStatus = null;
         updateCheckButton = null;
@@ -2007,24 +2001,17 @@ public class MainActivity extends Activity {
         silentShizukuNote = null;
         silentRootNote = null;
 
-        contentRoot.addView(text("Settings", 34, true, R.attr.appInk));
-        contentRoot.addView(softText("Help first, then updates, "
-                + "look and feel, and the rest.", 13.5f, 4));
-
-        section("Help");
-        LinearLayout help = card();
-        help.addView(text(StartGuide.HELP_TEXT, 14, false, R.attr.appInkSoft));
-        Button guideBtn = softButton("How CJ Hub works");
-        guideBtn.setOnClickListener(v -> showGuide());
-        help.addView(guideBtn, fullWidth(12));
-        addSpaced(help, 8);
+        LinearLayout setHead = new LinearLayout(this);
+        setHead.setOrientation(LinearLayout.HORIZONTAL);
+        setHead.setGravity(Gravity.CENTER_VERTICAL);
+        setHead.addView(text("Settings", 28, true, R.attr.appInk),
+                new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        setHead.addView(helpButton(null));
+        contentRoot.addView(setHead);
 
         section("Updates");
         LinearLayout updatesCard = card();
-        updatesCard.addView(text("Check right now whether a newer version of any "
-                + "app — or of the Hub itself — is ready. The Hub also checks "
-                + "on its own now and then; this button does not wait for that.",
-                14, false, R.attr.appInkSoft));
         final TextView updStatus = softText("", 13.5f, 8);
         Button updCheck = softButton(StartGuide.LABEL_CHECK);
         updCheck.setOnClickListener(v -> {
@@ -2042,15 +2029,15 @@ public class MainActivity extends Activity {
             Button allBtn = softButton("Update all (" + pending + ")");
             allBtn.setOnClickListener(v -> startUpdateAll());
             updatesCard.addView(allBtn, fullWidth(8));
-            updatesCard.addView(softText("Downloads and installs each outdated app "
-                    + "in turn. Android still asks you to confirm every install, "
-                    + "unless Install without prompts is set up below.", 13.5f, 8));
+            updatesCard.addView(softText("Android confirms each install.",
+                    12.5f, 6));
         }
         updatesCard.addView(updStatus);
         updateCheckStatus = updStatus;
         updateCheckButton = updCheck;
-        addSpaced(updatesCard, 8);
+        addSpaced(updatesCard, 6);
 
+        contentTarget = expandable("Look & feel", false);
         section("Appearance");
         LinearLayout seg = new LinearLayout(this);
         seg.setOrientation(LinearLayout.HORIZONTAL);
@@ -2115,8 +2102,7 @@ public class MainActivity extends Activity {
         }
         accentCard.addView(swatches);
         accentCard.addView(softText("Now: " + accentNames[Math.max(0,
-                Math.min(accentNow, accentNames.length - 1))]
-                + ". Buttons, links and highlights follow it, in light and dark.", 13.5f, 10));
+                Math.min(accentNow, accentNames.length - 1))], 13, 8));
         addSpaced(accentCard, 8);
 
         section("Feel");
@@ -2125,20 +2111,16 @@ public class MainActivity extends Activity {
                 "A small vibration when you tap buttons and rows.",
                 CatalogStore.KEY_HAPTICS, true, null));
         feel.addView(toggleRow("Beta channel",
-                "Offer beta builds when the app list publishes one for an app. "
-                        + "Apps without a beta simply stay on the stable version. "
-                        + "Betas can be rough \u2014 that is the point of them.",
+                "Offer beta builds when published. Betas can be rough.",
                 CatalogStore.KEY_BETA, false,
                 () -> { reloadCatalog(); toast(betaOn()
                         ? "Beta channel on." : "Beta channel off \u2014 stable versions."); }));
-        addSpaced(feel, 8);
-
+        addSpaced(feel, 6);
+        contentTarget = expandable("Advanced", false);
         section("App list link");
         LinearLayout linkCard = card();
-        linkCard.addView(text("Where the Hub gets its app list. Leave it empty and "
-                + "the Hub uses the CJVFX app list on GitHub, so new apps and "
-                + "updates appear on their own. Paste a different list link here "
-                + "only if Carl gives you one.", 14, false, R.attr.appInkSoft));
+        linkCard.addView(text("Leave empty for the CJVFX app list. "
+                + "Details are in Help.", 13, false, R.attr.appInkSoft));
         final EditText url = new EditText(this);
         url.setHint("https://…/catalogue.json");
         url.setSingleLine(true);
@@ -2191,14 +2173,11 @@ public class MainActivity extends Activity {
         LinearLayout crash = card();
         final String report = CrashReport.read(this);
         if (report == null) {
-            crash.addView(text("No crash report stored. If the Hub ever crashes, "
-                    + "the report is kept here on this phone only \u2014 nothing is "
-                    + "sent anywhere unless you copy or share it yourself.",
-                    14, false, R.attr.appInkSoft));
+            crash.addView(text("No crash report stored. Reports stay "
+                    + "on this phone only.", 13, false, R.attr.appInkSoft));
         } else {
-            crash.addView(text("The Hub crashed at some point and kept this report "
-                    + "on this phone. Nothing was sent. Copy or share it if you "
-                    + "want it looked at.", 14, false, R.attr.appInkSoft));
+            crash.addView(text("A crash report is stored on this "
+                    + "phone. Nothing was sent.", 13, false, R.attr.appInkSoft));
             String preview = report.length() > 600
                     ? report.substring(0, 600) + "\u2026" : report;
             crash.addView(softText(preview, 12.5f, 10));
@@ -2237,7 +2216,7 @@ public class MainActivity extends Activity {
         }
         addSpaced(crash, 8);
 
-        section("About");
+        contentTarget = expandable("About & feedback", false);
         LinearLayout about = card();
         about.addView(text("CJ Hub", 17, true, R.attr.appInk));
         about.addView(softText("Version " + ownVersion()
@@ -2253,14 +2232,12 @@ public class MainActivity extends Activity {
         about.addView(softText("CJVFX · Gx Galaxy by ZGDNEXT", 13, 2));
         addSpaced(about, 8);
 
-        section("Feedback");
         LinearLayout feedback = card();
-        feedback.addView(text("Found a bug? Tell us what happened so it can be fixed.",
-                14, false, R.attr.appInkSoft));
         Button sendFeedback = softButton("Send feedback");
         sendFeedback.setOnClickListener(v -> openIssues());
         feedback.addView(sendFeedback, fullWidth(10));
-        addSpaced(feedback, 8);
+        addSpaced(feedback, 6);
+        contentTarget = null;
 
         finishPage(animate);
     }
@@ -2309,11 +2286,8 @@ public class MainActivity extends Activity {
     private void buildSilentSection() {
         section("Install without prompts");
         LinearLayout silent = card();
-        silent.addView(text("Skip Android's installer screen: with this on, and root "
-                + "or Shizuku set up below, the Hub installs and updates quietly "
-                + "in the background — handy when you update often. Off by default; "
-                + "with it off, every install uses Android's own installer screen, "
-                + "as before.", 14, false, R.attr.appInkSoft));
+        silent.addView(text("Optional, off by default. Setup is "
+                + "explained in Help.", 13, false, R.attr.appInkSoft));
 
         LinearLayout trow = new LinearLayout(this);
         trow.setOrientation(LinearLayout.HORIZONTAL);
@@ -2785,6 +2759,11 @@ public class MainActivity extends Activity {
             dlPrimary.setEnabled(false);
             dlPrimary.setText("Downloading…");
         }
+        if (stickyPrimary != null
+                && stickyPrimary.getVisibility() == View.VISIBLE) {
+            stickyPrimary.setEnabled(false);
+            stickyPrimary.setText("Downloading…");
+        }
         final File dir = ApkProvider.downloadDir(this);
         final File target = new File(dir, app.id + ".apk");
         final File part = new File(dir, app.id + ".apk.part");
@@ -3092,7 +3071,7 @@ public class MainActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setBackgroundResource(R.drawable.card_bg);
         c.setElevation(dp(2));
-        c.setPadding(dp(18), dp(18), dp(18), dp(18));
+        c.setPadding(dp(14), dp(12), dp(14), dp(12));
         return c;
     }
 
@@ -3100,7 +3079,49 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(topDp);
-        contentRoot.addView(v, lp);
+        (contentTarget != null ? contentTarget : contentRoot).addView(v, lp);
+    }
+
+    /** Expandable section: one tappable row; its body (returned)
+     *  stays closed until tapped, so pages fit with far less
+     *  scrolling. Open state survives page rebuilds. */
+    private LinearLayout expandable(final String title, boolean openByDefault) {
+        final String key = title;
+        final boolean[] open = {expandedSections.contains(key)
+                || openByDefault};
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setBackgroundResource(R.drawable.card_bg);
+        head.setElevation(dp(1));
+        head.setPadding(dp(14), dp(11), dp(12), dp(11));
+        head.setClickable(true);
+        head.addView(text(title, 16, true, R.attr.appInk),
+                new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView chev = text(open[0] ? "\u25BE" : "\u25B8",
+                16, true, R.attr.appAccent);
+        head.addView(chev);
+        wrap.addView(head);
+        final LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setVisibility(open[0] ? View.VISIBLE : View.GONE);
+        wrap.addView(body);
+        head.setOnClickListener(v -> {
+            open[0] = !open[0];
+            if (open[0]) expandedSections.add(key);
+            else expandedSections.remove(key);
+            body.setVisibility(open[0] ? View.VISIBLE : View.GONE);
+            chev.setText(open[0] ? "\u25BE" : "\u25B8");
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        contentRoot.addView(wrap, lp);
+        return body;
     }
 
     private LinearLayout.LayoutParams fullWidth(int topDp) {
@@ -3111,18 +3132,18 @@ public class MainActivity extends Activity {
     }
 
     private void section(String title) {
-        TextView t = text(title, 20, true, R.attr.appInk);
+        TextView t = text(title, 17, true, R.attr.appInk);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(22);
+        lp.topMargin = dp(14);
         lp.bottomMargin = dp(2);
-        contentRoot.addView(t, lp);
+        (contentTarget != null ? contentTarget : contentRoot).addView(t, lp);
     }
 
     private void bodyCard(String body) {
         LinearLayout c = card();
         c.addView(text(body, 14.5f, false, R.attr.appInk));
-        addSpaced(c, 8);
+        addSpaced(c, 6);
     }
 
     private Button softButton(String label) {
