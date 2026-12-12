@@ -7,7 +7,23 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.17
+- Version: 0.18
+## What's new in 0.18
+
+Less scrolling, help in one place:
+
+- Compact header and app rows, so the Apps tab fits far more
+  on one screen; the main action is one button, no card.
+- **Help button** (Apps, each app page, Settings): all
+  instructions — including each app's how-to steps — live
+  inside Help, not spread across the main screens. The
+  first-run guide still shows once.
+- App pages: Install / Update / Open is pinned above the tab
+  bar (sticky) and About / Watch & screenshots / Why /
+  What's new / Details are expandable, closed by default.
+- Settings: Updates on top; Look & feel, Advanced and
+  About & feedback are expandable sections.
+
 ## What's new in 0.17
 
 User-friendly restructure:
