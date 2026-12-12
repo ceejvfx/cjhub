@@ -7,7 +7,20 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.19
+- Version: 0.21
+## What's new in 0.21
+
+In-app **Report a problem** (Settings → About): write what happened, optionally attach a screenshot, and your own email app opens addressed to the developer with the app/version/device/Android details filled in — you review everything and only you press Send. No account, no server. Offline is fine: drafts auto-save and a queued copy stays on your phone until you clear it; Share works as a fallback.
+
+Also on every app page, and **Send feedback** uses the same form.
+
+## What's new in 0.20
+
+Help and what's-new dialogs scroll inside the dialog (capped
+at 60% of the screen) with the button always visible, so long
+text can no longer push it off-screen. Back or a tap outside
+closes every dialog.
+
 ## What's new in 0.19
 
 Back stays inside the Hub: from an app page or Settings, Back

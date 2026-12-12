@@ -106,7 +106,9 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK_APK = 41;
     private static final int REQ_SHIZUKU_PERM = 913;
 
-    /** Where "Report a problem" and "Send feedback" both lead. */
+    /** Public issues page, kept as a secondary route; the
+     *  "Report a problem" / "Send feedback" buttons open the
+     *  in-app FeedbackReport form instead. */
     private static final String ISSUES_URL =
             "https://github.com/ceejvfx/ceejvfx-apps/issues";
 
@@ -321,6 +323,40 @@ public class MainActivity extends Activity {
         });
     }
 
+
+    /** Dialog body scroll capped at 60% of the screen height,
+     *  so a long Help / what's-new text scrolls inside the
+     *  dialog while the title and buttons stay pinned and
+     *  visible on every phone size. */
+    private ScrollView dialogScroll() {
+        return new ScrollView(this) {
+            @Override protected void onMeasure(int w, int h) {
+                int max = (int) (getResources()
+                        .getDisplayMetrics().heightPixels * 0.60f);
+                super.onMeasure(w, View.MeasureSpec
+                        .makeMeasureSpec(max,
+                                View.MeasureSpec.AT_MOST));
+            }
+        };
+    }
+
+    /** Long dialog text in the capped scroll above. */
+    private ScrollView dialogBody(String message) {
+        ScrollView scroll = dialogScroll();
+        TextView body = text(message, 15, false, R.attr.appInk);
+        body.setPadding(dp(22), dp(10), dp(22), dp(10));
+        scroll.addView(body);
+        return scroll;
+    }
+
+    /** Every dialog: cancelable (Back dismisses) and tapping
+     *  outside dismisses too, so nobody is ever trapped. */
+    private AlertDialog showDialog(AlertDialog.Builder b) {
+        AlertDialog d = b.setCancelable(true).show();
+        d.setCanceledOnTouchOutside(true);
+        return d;
+    }
+
     /** One what's-new dialog the first time a newer Hub opens. */
     private void maybeShowWhatsNew() {
         try {
@@ -330,25 +366,29 @@ public class MainActivity extends Activity {
             SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
             long seen = prefs.getLong(CatalogStore.KEY_LAST_SEEN_VERSION, 0L);
             if (seen >= current) return;
-            String body = "Back now stays inside the Hub: from an "
-                    + "app page or Settings it returns to the Apps "
-                    + "tab, dialogs close first, and only on the "
-                    + "Apps tab does pressing Back twice leave. "
-                    + "Works offline \u2014 online just makes it "
-                    + "better.";
+            String body = "Report a problem, right inside the "
+                    + "Hub: Settings \u2192 About & feedback (and "
+                    + "on every app page). Write what happened, "
+                    + "attach a screenshot if you like, and your "
+                    + "own email app opens with the app and "
+                    + "device details filled in \u2014 you review "
+                    + "it and only you press Send. No account, "
+                    + "no server. Offline is fine: drafts are "
+                    + "saved on your phone.\n\nWorks offline "
+                    + "\u2014 online just makes it better.";
             CatalogApp self = hubCatalogEntry();
             if (self != null && self.versionCode == current
                     && !self.whatsNew.isEmpty()) {
                 body = self.whatsNew;
             }
-            new AlertDialog.Builder(this)
+            showDialog(new AlertDialog.Builder(this)
                     .setTitle("What's new in CJ Hub " + info.versionName)
-                    .setMessage(body)
+                    .setView(dialogBody(body))
                     .setPositiveButton("Nice", (d, w) -> prefs.edit()
                             .putLong(CatalogStore.KEY_LAST_SEEN_VERSION, current).apply())
                     .setOnCancelListener(d -> prefs.edit()
                             .putLong(CatalogStore.KEY_LAST_SEEN_VERSION, current).apply())
-                    .show();
+                    );
         } catch (Throwable ignored) { }
     }
 
@@ -398,15 +438,15 @@ public class MainActivity extends Activity {
         }
         sb.append(StartGuide.GUIDE_TEXT).append("\n\n")
                 .append(StartGuide.HELP_TEXT);
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = dialogScroll();
         TextView body = text(sb.toString(), 15, false, R.attr.appInk);
         body.setPadding(dp(22), dp(10), dp(22), dp(10));
         scroll.addView(body);
-        new AlertDialog.Builder(this)
+        showDialog(new AlertDialog.Builder(this)
                 .setTitle(app == null ? "Help" : "Help \u00B7 " + app.name)
                 .setView(scroll)
                 .setPositiveButton("Got it", null)
-                .show();
+                );
     }
 
     private Button helpButton(CatalogApp app) {
@@ -473,6 +513,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (FeedbackReport.handleActivityResult(
+                this, requestCode, resultCode, data)) return;
         if (requestCode == REQ_PICK_APK && resultCode == RESULT_OK
                 && data != null && data.getData() != null) {
             launchInstaller(data.getData());
@@ -1416,7 +1458,8 @@ public class MainActivity extends Activity {
         contentTarget = null;
 
         Button report = softButton("Report a problem");
-        report.setOnClickListener(v -> openIssues());
+        report.setOnClickListener(v -> FeedbackReport.show(
+                this, "CJ Hub", "Report a problem", app.name));
         contentRoot.addView(report, fullWidth(10));
 
         finishPage(animate);
@@ -2001,6 +2044,8 @@ public class MainActivity extends Activity {
     private void showShotViewer(final Bitmap bmp) {
         Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         shotViewer = dialog;
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
         dialog.setOnDismissListener(d -> {
             if (shotViewer == dialog) shotViewer = null;
         });
@@ -2302,9 +2347,19 @@ public class MainActivity extends Activity {
         addSpaced(about, 8);
 
         LinearLayout feedback = card();
+        Button reportProblem = softButton("Report a problem");
+        reportProblem.setOnClickListener(v -> FeedbackReport.show(
+                this, "CJ Hub"));
+        feedback.addView(reportProblem, fullWidth(10));
         Button sendFeedback = softButton("Send feedback");
-        sendFeedback.setOnClickListener(v -> openIssues());
-        feedback.addView(sendFeedback, fullWidth(10));
+        sendFeedback.setOnClickListener(v -> FeedbackReport.show(
+                this, "CJ Hub", "Send feedback", null));
+        feedback.addView(sendFeedback, fullWidth(8));
+        feedback.addView(softText("Opens a short form here in "
+                + "the Hub, then your own email app \u2014 "
+                + "nothing is sent until you press Send there. "
+                + "Works offline; drafts stay on this phone.",
+                13, 8));
         addSpaced(feedback, 6);
         contentTarget = null;
 
@@ -2691,7 +2746,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.16";
+        return info != null ? info.versionName : "0.21";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the
