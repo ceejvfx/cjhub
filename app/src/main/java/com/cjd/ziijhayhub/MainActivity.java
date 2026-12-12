@@ -83,7 +83,7 @@ import rikka.shizuku.Shizuku;
  * Skip for now) on the Apps tab and on its own page, unless the
  * user already skipped that exact version. The same full check
  * can be run by hand at any time — the "Check for updates"
- * button in Settings and the "Refresh" button on the Apps tab —
+ * button in Settings and on the Apps tab —
  * and it says its result out loud, in plain words.
  *
  * Downloads are checked against the catalogue's SHA-256
@@ -278,7 +278,9 @@ public class MainActivity extends Activity {
         // Every cold start tries for a fresh list right away —
         // not paced by the six-hour clock (see fetchFreshListSilently).
         fetchFreshListSilently();
-        maybeShowWhatsNew();
+        // First run shows the simple guide once; the what's-new
+        // dialog waits for a later version so dialogs never stack.
+        if (!maybeShowFirstRunGuide()) maybeShowWhatsNew();
         handleCheckUpdatesIntent(getIntent());
     }
 
@@ -311,11 +313,11 @@ public class MainActivity extends Activity {
             SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
             long seen = prefs.getLong(CatalogStore.KEY_LAST_SEEN_VERSION, 0L);
             if (seen >= current) return;
-            String body = "Dark mode (System, Light or Dark), accent colors and "
-                    + "haptics in Settings. Update all your apps in one queue, "
-                    + "see each app's size and storage, copy a crash report if "
-                    + "the Hub ever crashes, check for updates from a Quick "
-                    + "Settings tile, and optionally follow the beta channel. Works offline \u2014 online just makes it better (fresher updates).";
+            String body = "Simpler to use: the Apps tab starts with your "
+                    + "one next step (Update all, your first install, or "
+                    + "Check for updates), Settings starts with Help, and "
+                    + "the same words name the same action everywhere. "
+                    + "Works offline \u2014 online just makes it better.";
             CatalogApp self = hubCatalogEntry();
             if (self != null && self.versionCode == current
                     && !self.whatsNew.isEmpty()) {
@@ -330,6 +332,30 @@ public class MainActivity extends Activity {
                             .putLong(CatalogStore.KEY_LAST_SEEN_VERSION, current).apply())
                     .show();
         } catch (Throwable ignored) { }
+    }
+
+    /** The simple guide, shown once on first run and re-openable
+     *  any time from Settings, Help. True when it was shown. */
+    private boolean maybeShowFirstRunGuide() {
+        SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
+        if (prefs.getBoolean(CatalogStore.KEY_GUIDE_SEEN, false)) return false;
+        prefs.edit().putBoolean(CatalogStore.KEY_GUIDE_SEEN, true).apply();
+        // This version's what's-new would only stack on the guide.
+        PackageInfo info = installedInfo(getPackageName());
+        if (info != null) {
+            prefs.edit().putLong(CatalogStore.KEY_LAST_SEEN_VERSION,
+                    info.getLongVersionCode()).apply();
+        }
+        showGuide();
+        return true;
+    }
+
+    private void showGuide() {
+        new AlertDialog.Builder(this)
+                .setTitle("How CJ Hub works")
+                .setMessage(StartGuide.GUIDE_TEXT)
+                .setPositiveButton("Got it", null)
+                .show();
     }
 
     @Override
@@ -725,7 +751,7 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         Button dl = new Button(this);
         dl.setAllCaps(false);
-        dl.setText("Download and install");
+        dl.setText("Update to version " + app.versionNameFor(betaOn()));
         dl.setTextSize(15);
         dl.setBackgroundResource(R.drawable.btn_primary);
         dl.setTextColor(attrColor(R.attr.appAccentInk));
@@ -816,49 +842,109 @@ public class MainActivity extends Activity {
         netLine.setGravity(Gravity.CENTER);
         contentRoot.addView(netLine);
 
+        // Start here: the one main action, one tap from home
+        // (StartGuide decides which; never a dead button).
         int updates = updateCount();
-        if (updates > 0) {
-            LinearLayout banner = card();
-            banner.setBackgroundResource(R.drawable.warn_bg);
-            TextView b = text(updates == 1
-                            ? "An update is ready for one of your apps."
-                            : "Updates are ready for " + updates + " of your apps.",
-                    15, true, R.attr.appWarnInk);
-            banner.addView(b);
-            TextView b2 = text(queueActive
-                            ? "Updating all: " + updateQueue.size()
-                                    + " still in the queue. Android asks you to "
-                                    + "confirm each install, one at a time."
-                            : "Tap Update all, or open an app below and tap Update. "
-                                    + "Android still asks you to confirm each install.",
-                    14, false, R.attr.appWarnInk);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(4);
-            banner.addView(b2, lp);
-            Button all = new Button(this);
-            all.setAllCaps(false);
-            all.setTextSize(15);
-            all.setBackgroundResource(R.drawable.btn_primary);
-            all.setTextColor(attrColor(R.attr.appAccentInk));
-            if (queueActive) {
-                all.setText("Stop updating all");
-                all.setOnClickListener(v -> {
-                    updateQueue.clear();
-                    queueActive = false;
-                    queueAwaitingReturn = false;
-                    toast("Stopped. Apps already updated stay updated.");
-                    showAppsPage(false);
-                });
+        int installedOthers = 0;
+        CatalogApp firstNotInstalled = null;
+        for (CatalogApp app : catalog.apps) {
+            if (app.pkg.equals(getPackageName())) continue;
+            if (statusOf(app) == Status.NOT_INSTALLED) {
+                if (firstNotInstalled == null) firstNotInstalled = app;
             } else {
-                all.setText("Update all (" + updates + ")");
-                all.setOnClickListener(v -> startUpdateAll());
+                installedOthers++;
             }
-            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            alp.topMargin = dp(12);
-            banner.addView(all, alp);
-            addSpaced(banner, 10);
+        }
+        final int next = StartGuide.nextAction(catalog.apps.size(),
+                installedOthers, updates, queueActive);
+        final CatalogApp firstApp = firstNotInstalled;
+        LinearLayout start = card();
+        if (next == StartGuide.UPDATE_ALL
+                || next == StartGuide.STOP_UPDATE_ALL) {
+            start.setBackgroundResource(R.drawable.warn_bg);
+        }
+        start.addView(text("Start here", 16, true,
+                next == StartGuide.UPDATE_ALL
+                        || next == StartGuide.STOP_UPDATE_ALL
+                        ? R.attr.appWarnInk : R.attr.appInk));
+        TextView startBody = text(StartGuide.nextText(next, updates,
+                        updateQueue.size()), 14, false,
+                next == StartGuide.UPDATE_ALL
+                        || next == StartGuide.STOP_UPDATE_ALL
+                        ? R.attr.appWarnInk : R.attr.appInkSoft);
+        LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        sbp.topMargin = dp(4);
+        start.addView(startBody, sbp);
+        final Button startBtn = new Button(this);
+        startBtn.setAllCaps(false);
+        startBtn.setTextSize(15);
+        startBtn.setBackgroundResource(R.drawable.btn_primary);
+        startBtn.setTextColor(attrColor(R.attr.appAccentInk));
+        startBtn.setText(StartGuide.nextLabel(next, updates,
+                firstApp == null ? null : firstApp.name));
+        startBtn.setOnClickListener(v -> {
+            if (next == StartGuide.STOP_UPDATE_ALL) {
+                updateQueue.clear();
+                queueActive = false;
+                queueAwaitingReturn = false;
+                toast("Stopped. Apps already updated stay updated.");
+                showAppsPage(false);
+            } else if (next == StartGuide.UPDATE_ALL) {
+                startUpdateAll();
+            } else if (next == StartGuide.INSTALL_FIRST && firstApp != null) {
+                onUpdateDownload(firstApp);
+            } else {
+                if (manualCheckRunning) return;
+                startBtn.setText(StartGuide.LABEL_CHECKING);
+                startBtn.setEnabled(false);
+                runManualUpdateCheck(line -> {
+                    toast(line);
+                    if (!downloading && detailApp == null && !onSettings) {
+                        showAppsPage(false);
+                    } else {
+                        startBtn.setText(StartGuide.LABEL_CHECK);
+                        startBtn.setEnabled(true);
+                    }
+                });
+            }
+        });
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        sblp.topMargin = dp(12);
+        start.addView(startBtn, sblp);
+        addSpaced(start, 10);
+
+        // Empty list: say why, and offer the way out right here.
+        if (catalog.apps.isEmpty()) {
+            LinearLayout empty = card();
+            empty.addView(text(StartGuide.EMPTY_TITLE, 16, true, R.attr.appInk));
+            TextView emptyBody = text(StartGuide.EMPTY_TEXT, 14, false,
+                    R.attr.appInkSoft);
+            LinearLayout.LayoutParams ebp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            ebp.topMargin = dp(4);
+            empty.addView(emptyBody, ebp);
+            Button emptyBtn = softButton(StartGuide.LABEL_CHECK);
+            emptyBtn.setOnClickListener(v -> {
+                if (manualCheckRunning) return;
+                emptyBtn.setText(StartGuide.LABEL_CHECKING);
+                emptyBtn.setEnabled(false);
+                runManualUpdateCheck(line -> {
+                    toast(line);
+                    if (!downloading && detailApp == null && !onSettings) {
+                        showAppsPage(false);
+                    } else {
+                        emptyBtn.setText(StartGuide.LABEL_CHECK);
+                        emptyBtn.setEnabled(true);
+                    }
+                });
+            });
+            empty.addView(emptyBtn, fullWidth(12));
+            addSpaced(empty, 10);
         }
 
         for (CatalogApp app : catalog.apps) {
@@ -879,12 +965,12 @@ public class MainActivity extends Activity {
         foot.setGravity(Gravity.CENTER);
         contentRoot.addView(foot);
 
-        // Refresh: the same full check as Settings' "Check for
-        // updates", one tap away. While it runs the label says so;
+        // Check for updates: the same full check as Settings',
+        // one tap away. While it runs the label says so;
         // when it lands, the page is redrawn with the fresh list
         // and the verdict arrives as a toast.
         final TextView refresh = new TextView(this);
-        refresh.setText("Refresh");
+        refresh.setText(StartGuide.LABEL_CHECK);
         refresh.setTextSize(14.5f);
         refresh.setTypeface(Typeface.DEFAULT_BOLD);
         refresh.setTextColor(attrColor(R.attr.appAccent));
@@ -894,10 +980,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.topMargin = dp(6);
-        contentRoot.addView(refresh, rlp);
+        if (!catalog.apps.isEmpty()) contentRoot.addView(refresh, rlp);
         refresh.setOnClickListener(v -> {
             if (manualCheckRunning) return;
-            refresh.setText("Checking…");
+            refresh.setText(StartGuide.LABEL_CHECKING);
             refresh.setEnabled(false);
             runManualUpdateCheck(line -> {
                 toast(line);
@@ -906,7 +992,7 @@ public class MainActivity extends Activity {
                 if (!downloading && detailApp == null && !onSettings) {
                     showAppsPage(false);
                 } else {
-                    refresh.setText("Refresh");
+                    refresh.setText(StartGuide.LABEL_CHECK);
                     refresh.setEnabled(true);
                 }
             });
@@ -1106,11 +1192,11 @@ public class MainActivity extends Activity {
         dlPrimary = primary;
 
         if (status == Status.INSTALLED) {
-            primary.setText("Open");
+            primary.setText(StartGuide.LABEL_OPEN);
             primary.setOnClickListener(v -> openApp(app));
         } else {
             primary.setText(status == Status.UPDATE
-                    ? "Update to version " + app.versionNameFor(betaOn()) : "Install");
+                    ? "Update to version " + app.versionNameFor(betaOn()) : StartGuide.LABEL_INSTALL);
             primary.setOnClickListener(v -> onInstallTapped(app));
         }
 
@@ -1163,7 +1249,7 @@ public class MainActivity extends Activity {
 
         // Secondary actions.
         if (status == Status.UPDATE) {
-            Button open = softButton("Open the app I have");
+            Button open = softButton(StartGuide.LABEL_OPEN);
             open.setOnClickListener(v -> openApp(app));
             contentRoot.addView(open, fullWidth(10));
         }
@@ -1922,6 +2008,48 @@ public class MainActivity extends Activity {
         silentRootNote = null;
 
         contentRoot.addView(text("Settings", 34, true, R.attr.appInk));
+        contentRoot.addView(softText("Help first, then updates, "
+                + "look and feel, and the rest.", 13.5f, 4));
+
+        section("Help");
+        LinearLayout help = card();
+        help.addView(text(StartGuide.HELP_TEXT, 14, false, R.attr.appInkSoft));
+        Button guideBtn = softButton("How CJ Hub works");
+        guideBtn.setOnClickListener(v -> showGuide());
+        help.addView(guideBtn, fullWidth(12));
+        addSpaced(help, 8);
+
+        section("Updates");
+        LinearLayout updatesCard = card();
+        updatesCard.addView(text("Check right now whether a newer version of any "
+                + "app — or of the Hub itself — is ready. The Hub also checks "
+                + "on its own now and then; this button does not wait for that.",
+                14, false, R.attr.appInkSoft));
+        final TextView updStatus = softText("", 13.5f, 8);
+        Button updCheck = softButton(StartGuide.LABEL_CHECK);
+        updCheck.setOnClickListener(v -> {
+            if (manualCheckRunning) return;
+            if (updateCheckButton != null) updateCheckButton.setEnabled(false);
+            if (updateCheckStatus != null) updateCheckStatus.setText(StartGuide.LABEL_CHECKING);
+            runManualUpdateCheck(line -> {
+                if (updateCheckStatus != null) updateCheckStatus.setText(line);
+                if (updateCheckButton != null) updateCheckButton.setEnabled(true);
+            });
+        });
+        updatesCard.addView(updCheck, fullWidth(10));
+        int pending = updateCount();
+        if (pending > 0 && !queueActive) {
+            Button allBtn = softButton("Update all (" + pending + ")");
+            allBtn.setOnClickListener(v -> startUpdateAll());
+            updatesCard.addView(allBtn, fullWidth(8));
+            updatesCard.addView(softText("Downloads and installs each outdated app "
+                    + "in turn. Android still asks you to confirm every install, "
+                    + "unless Install without prompts is set up below.", 13.5f, 8));
+        }
+        updatesCard.addView(updStatus);
+        updateCheckStatus = updStatus;
+        updateCheckButton = updCheck;
+        addSpaced(updatesCard, 8);
 
         section("Appearance");
         LinearLayout seg = new LinearLayout(this);
@@ -2005,38 +2133,6 @@ public class MainActivity extends Activity {
                         ? "Beta channel on." : "Beta channel off \u2014 stable versions."); }));
         addSpaced(feel, 8);
 
-        section("Updates");
-        LinearLayout updatesCard = card();
-        updatesCard.addView(text("Check right now whether a newer version of any "
-                + "app — or of the Hub itself — is ready. The Hub also checks "
-                + "on its own now and then; this button does not wait for that.",
-                14, false, R.attr.appInkSoft));
-        final TextView updStatus = softText("", 13.5f, 8);
-        Button updCheck = softButton("Check for updates");
-        updCheck.setOnClickListener(v -> {
-            if (manualCheckRunning) return;
-            if (updateCheckButton != null) updateCheckButton.setEnabled(false);
-            if (updateCheckStatus != null) updateCheckStatus.setText("Checking…");
-            runManualUpdateCheck(line -> {
-                if (updateCheckStatus != null) updateCheckStatus.setText(line);
-                if (updateCheckButton != null) updateCheckButton.setEnabled(true);
-            });
-        });
-        updatesCard.addView(updCheck, fullWidth(10));
-        int pending = updateCount();
-        if (pending > 0 && !queueActive) {
-            Button allBtn = softButton("Update all (" + pending + ")");
-            allBtn.setOnClickListener(v -> startUpdateAll());
-            updatesCard.addView(allBtn, fullWidth(8));
-            updatesCard.addView(softText("Downloads and installs each outdated app "
-                    + "in turn. Android still asks you to confirm every install, "
-                    + "unless Install without prompts is set up below.", 13.5f, 8));
-        }
-        updatesCard.addView(updStatus);
-        updateCheckStatus = updStatus;
-        updateCheckButton = updCheck;
-        addSpaced(updatesCard, 8);
-
         section("App list link");
         LinearLayout linkCard = card();
         linkCard.addView(text("Where the Hub gets its app list. Leave it empty and "
@@ -2059,7 +2155,7 @@ public class MainActivity extends Activity {
             toast("Link saved");
         });
         linkCard.addView(save, fullWidth(10));
-        Button check = softButton("Check for a newer list now");
+        Button check = softButton("Check this link now");
         check.setOnClickListener(v -> {
             prefs.edit().putString(CatalogStore.KEY_REMOTE_URL,
                     url.getText().toString().trim()).apply();

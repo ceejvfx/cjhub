@@ -13,5 +13,6 @@ mkdir -p "$OUT"
     app/src/main/java/com/cjd/ziijhayhub/CatalogApp.java \
     app/src/main/java/com/cjd/ziijhayhub/Catalog.java \
     app/src/main/java/com/cjd/ziijhayhub/SeenApps.java \
+    app/src/main/java/com/cjd/ziijhayhub/StartGuide.java \
     desktop-test/CatalogTestMain.java
 "$JDK/java" -cp "$OUT" CatalogTestMain | tee desktop-test.log

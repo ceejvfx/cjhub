@@ -7,7 +7,26 @@ what it is, **what it is for / why you need it**, a **step-by-step
 tutorial**, and an **Install / Update / Open** button.
 
 - Package: `com.cjd.ziijhayhub`
-- Version: 0.16
+- Version: 0.17
+## What's new in 0.17
+
+User-friendly restructure:
+
+- **Start here card** on the Apps tab: the one main action in
+  one tap — Update all when updates are ready (Stop while the
+  queue runs), Install for the first app when nothing is
+  installed yet, otherwise Check for updates.
+- **First-run guide** ("How CJ Hub works"), shown once,
+  dismissible, and re-openable from Settings → Help.
+- **Help first in Settings**, then Updates, look and feel, and
+  the rest; Help covers installing, updating, the offline
+  note and troubleshooting in plain language.
+- **Empty state**: an empty app list explains why and offers
+  Check for updates right there.
+- **Consistent labels**: Install / Update / Open / Update all /
+  Check for updates name the same action everywhere (the old
+  Refresh and Download-and-install wordings are gone).
+
 ## What's new in 0.16
 
 Feature wave:

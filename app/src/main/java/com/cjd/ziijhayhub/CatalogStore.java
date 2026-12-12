@@ -48,6 +48,7 @@ public final class CatalogStore {
     public static final String KEY_ACCENT = "accent";
     public static final String KEY_BETA = "beta_channel";
     public static final String KEY_LAST_SEEN_VERSION = "last_seen_version_code";
+    public static final String KEY_GUIDE_SEEN = "guide_seen";
 
     public static boolean hapticsOn(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

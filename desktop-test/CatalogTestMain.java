@@ -1,6 +1,7 @@
 import com.cjd.ziijhayhub.Catalog;
 import com.cjd.ziijhayhub.CatalogApp;
 import com.cjd.ziijhayhub.SeenApps;
+import com.cjd.ziijhayhub.StartGuide;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -198,6 +199,36 @@ public class CatalogTestMain {
         check(bb != null && !bb.hasBeta() && bb.versionCodeFor(true) == 20
                 && bb.downloadUrlFor(true).endsWith("b.apk"),
                 "an app with no beta falls back to stable");
+
+        // StartGuide (v0.17): one main action, empty state, help.
+        check(StartGuide.nextAction(7, 3, 2, false) == StartGuide.UPDATE_ALL,
+                "updates ready -> Update all is the main action");
+        check(StartGuide.nextAction(7, 3, 2, true) == StartGuide.STOP_UPDATE_ALL,
+                "queue running -> Stop updating all");
+        check(StartGuide.nextAction(7, 0, 0, false) == StartGuide.INSTALL_FIRST,
+                "nothing installed -> install the first app");
+        check(StartGuide.nextAction(7, 3, 0, false) == StartGuide.CHECK_UPDATES,
+                "all up to date -> Check for updates");
+        check(StartGuide.nextAction(0, 0, 0, false) == StartGuide.CHECK_UPDATES,
+                "empty list -> Check for updates (never a dead end)");
+        check("Update all (2)".equals(StartGuide.nextLabel(StartGuide.UPDATE_ALL, 2, null)),
+                "Update all label carries the count");
+        check("Install Hatch by CJVFX".equals(StartGuide.nextLabel(
+                StartGuide.INSTALL_FIRST, 0, "Hatch by CJVFX")),
+                "first-install label names the app");
+        check(StartGuide.LABEL_CHECK.equals(StartGuide.nextLabel(
+                StartGuide.CHECK_UPDATES, 0, null)),
+                "check label is the one shared wording");
+        String guideAll = StartGuide.GUIDE_TEXT + StartGuide.HELP_TEXT
+                + StartGuide.EMPTY_TEXT;
+        check(guideAll.contains("Works offline \u2014 online just makes it better"),
+                "guide/help/empty state carry the offline line");
+        check(StartGuide.HELP_TEXT.contains("Install an app")
+                && StartGuide.HELP_TEXT.contains("Update an app")
+                && StartGuide.HELP_TEXT.contains("Something not working?"),
+                "help covers install, update and troubleshooting");
+        check(guideAll.codePoints().allMatch(cp -> cp < 0x1F000 && cp != 0x2764),
+                "no emojis in guide/help text");
 
         System.out.println(failures == 0 ? "RESULT: PASS" : "RESULT: FAIL (" + failures + ")");
         if (failures > 0) System.exit(1);
