@@ -1,7 +1,6 @@
 package com.cjd.ziijhayhub;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
@@ -20,10 +19,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -64,7 +61,7 @@ public final class FeedbackReport {
     private static WeakReference<Activity> host;
     private static EditText messageField;
     private static TextView attachStatus;
-    private static Button removeButton;
+    private static TextView removeButton;
     private static String appName = "";
     private static String reportTitle = "Report a problem";
     private static String contextName;
@@ -88,12 +85,11 @@ public final class FeedbackReport {
         String draft = prefs.getString(KEY_DRAFT, "");
         String startText = !queued.isEmpty() ? queued : draft;
 
-        ScrollView scroll = new ScrollView(activity);
+        // The form itself; CjDialog wraps it in the card's
+        // capped scroll and pins the action buttons below.
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(activity, 22);
-        box.setPadding(pad, dp(activity, 8), pad, dp(activity, 8));
-        scroll.addView(box);
+        box.setPadding(0, dp(activity, 2), 0, dp(activity, 2));
 
         box.addView(label(activity,
                 "Nothing is sent by this app. There is no account "
@@ -131,6 +127,15 @@ public final class FeedbackReport {
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         messageField.setMinLines(4);
         messageField.setGravity(Gravity.TOP | Gravity.START);
+        messageField.setBackgroundResource(R.drawable.input_bg);
+        messageField.setPadding(dp(activity, 14),
+                dp(activity, 12), dp(activity, 14),
+                dp(activity, 12));
+        messageField.setTextSize(15);
+        messageField.setTextColor(attrColor(activity,
+                R.attr.appInk));
+        messageField.setHintTextColor(attrColor(activity,
+                R.attr.appInkSoft));
         messageField.setText(startText);
         messageField.setSelection(messageField.getText().length());
         messageField.addTextChangedListener(new TextWatcher() {
@@ -151,20 +156,23 @@ public final class FeedbackReport {
 
         LinearLayout attachRow = new LinearLayout(activity);
         attachRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button attach = new Button(activity);
-        attach.setText("Attach screenshot");
-        attach.setAllCaps(false);
-        attach.setOnClickListener(v -> pickScreenshot(activity));
+        TextView attach = CjDialog.row(activity,
+                "Attach screenshot",
+                () -> pickScreenshot(activity));
+        attach.setGravity(Gravity.CENTER);
+        attach.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         attachRow.addView(attach, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        removeButton = new Button(activity);
-        removeButton.setText("Remove");
-        removeButton.setAllCaps(false);
-        removeButton.setOnClickListener(v -> {
+        removeButton = CjDialog.row(activity, "Remove", () -> {
             removeScreenshot(activity);
             updateAttachUi(activity);
             toast(activity, "Screenshot removed.");
         });
+        removeButton.setGravity(Gravity.CENTER);
+        removeButton.setTypeface(
+                android.graphics.Typeface.DEFAULT_BOLD);
+        removeButton.setTextColor(attrColor(activity,
+                R.attr.appError));
         LinearLayout.LayoutParams removeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -187,49 +195,38 @@ public final class FeedbackReport {
         info.setTextIsSelectable(true);
         box.addView(info);
 
-        Button email = new Button(activity);
-        email.setText("Email report");
-        email.setAllCaps(false);
-        email.setOnClickListener(v -> send(activity, true));
-        box.addView(email, fullWidth(activity, 16));
-
-        Button share = new Button(activity);
-        share.setText("Share instead");
-        share.setAllCaps(false);
-        share.setOnClickListener(v -> send(activity, false));
-        box.addView(share, fullWidth(activity, 8));
-
-        Button save = new Button(activity);
-        save.setText("Save draft on this phone");
-        save.setAllCaps(false);
-        save.setOnClickListener(v -> {
-            String text = currentText();
-            prefs(activity).edit().putString(KEY_DRAFT, text).apply();
-            toast(activity, text.trim().isEmpty()
-                    ? "Write what happened first \u2014 the draft "
-                            + "saves as you type."
-                    : "Draft saved on this phone. Nothing was sent.");
-        });
-        box.addView(save, fullWidth(activity, 8));
-
-        Button clear = new Button(activity);
-        clear.setText("Clear saved report");
-        clear.setAllCaps(false);
-        clear.setOnClickListener(v -> clearSaved(activity));
-        box.addView(clear, fullWidth(activity, 8));
-
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(title)
-                .setView(scroll)
-                .setNegativeButton("Close", null)
-                .create();
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.setOnDismissListener(d -> {
+        // Modern card (CjDialog): the form scrolls inside the
+        // card, the actions stay pinned below it. Form actions
+        // keep the card open (the email/share app opens on top;
+        // the draft and screenshot flow are untouched). Back
+        // and tapping outside close it, same as Close.
+        CjDialog.show(activity, title, box, null, () -> {
             messageField = null;
             attachStatus = null;
             removeButton = null;
-        });
-        dialog.show();
+        },
+                new CjDialog.Button("Email report",
+                        CjDialog.Style.PRIMARY,
+                        () -> send(activity, true)).keepOpen(),
+                new CjDialog.Button("Share instead",
+                        CjDialog.Style.SOFT,
+                        () -> send(activity, false)).keepOpen(),
+                new CjDialog.Button("Save draft on this phone",
+                        CjDialog.Style.SOFT, () -> {
+                    String text = currentText();
+                    prefs(activity).edit()
+                            .putString(KEY_DRAFT, text).apply();
+                    toast(activity, text.trim().isEmpty()
+                            ? "Write what happened first \u2014 "
+                                    + "the draft saves as you type."
+                            : "Draft saved on this phone. "
+                                    + "Nothing was sent.");
+                }).keepOpen(),
+                new CjDialog.Button("Clear saved report",
+                        CjDialog.Style.DESTRUCTIVE,
+                        () -> clearSaved(activity)).keepOpen(),
+                new CjDialog.Button("Close",
+                        CjDialog.Style.SOFT, null));
     }
 
     /** Call from the host activity's onActivityResult. True when
@@ -509,6 +506,12 @@ public final class FeedbackReport {
 
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static int attrColor(Context ctx, int attrId) {
+        TypedValue tv = new TypedValue();
+        return ctx.getTheme().resolveAttribute(attrId, tv, true)
+                ? tv.data : 0xFF000000;
     }
 
     private static TextView label(Context ctx, String text,

@@ -1,7 +1,6 @@
 package com.cjd.ziijhayhub;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.usage.StorageStats;
 import android.app.usage.StorageStatsManager;
@@ -324,71 +323,37 @@ public class MainActivity extends Activity {
     }
 
 
-    /** Dialog body scroll capped at 60% of the screen height,
-     *  so a long Help / what's-new text scrolls inside the
-     *  dialog while the title and buttons stay pinned and
-     *  visible on every phone size. */
-    private ScrollView dialogScroll() {
-        return new ScrollView(this) {
-            @Override protected void onMeasure(int w, int h) {
-                int max = (int) (getResources()
-                        .getDisplayMetrics().heightPixels * 0.60f);
-                super.onMeasure(w, View.MeasureSpec
-                        .makeMeasureSpec(max,
-                                View.MeasureSpec.AT_MOST));
-            }
-        };
-    }
-
-    /** Long dialog text in the capped scroll above. */
-    private ScrollView dialogBody(String message) {
-        ScrollView scroll = dialogScroll();
-        TextView body = text(message, 15, false, R.attr.appInk);
-        body.setPadding(dp(22), dp(10), dp(22), dp(10));
-        scroll.addView(body);
-        return scroll;
-    }
-
-    /** Every dialog: cancelable (Back dismisses) and tapping
-     *  outside dismisses too, so nobody is ever trapped. */
-    private AlertDialog showDialog(AlertDialog.Builder b) {
-        AlertDialog d = b.setCancelable(true).show();
-        d.setCanceledOnTouchOutside(true);
-        return d;
-    }
-
-    /** One what's-new dialog the first time a newer Hub opens. */
+    /** One what's-new dialog the first time a newer Hub opens.
+     *  Modern card (CjDialog): Back and tapping outside dismiss
+     *  too, and every way out marks this version as seen. */
     private void maybeShowWhatsNew() {
         try {
             PackageInfo info = installedInfo(getPackageName());
             if (info == null) return;
-            long current = info.getLongVersionCode();
-            SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
+            final long current = info.getLongVersionCode();
+            final SharedPreferences prefs = getSharedPreferences(CatalogStore.PREFS, MODE_PRIVATE);
             long seen = prefs.getLong(CatalogStore.KEY_LAST_SEEN_VERSION, 0L);
             if (seen >= current) return;
-            String body = "Report a problem, right inside the "
-                    + "Hub: Settings \u2192 About & feedback (and "
-                    + "on every app page). Write what happened, "
-                    + "attach a screenshot if you like, and your "
-                    + "own email app opens with the app and "
-                    + "device details filled in \u2014 you review "
-                    + "it and only you press Send. No account, "
-                    + "no server. Offline is fine: drafts are "
-                    + "saved on your phone.\n\nWorks offline "
+            String body = "Every pop-up in the Hub is now a "
+                    + "modern card: What's new, Help and Report "
+                    + "a problem open as rounded cards with big, "
+                    + "easy-to-tap buttons. Long Help text "
+                    + "scrolls inside the card while the buttons "
+                    + "stay put, and Back or a tap outside "
+                    + "always closes it.\n\nWorks offline "
                     + "\u2014 online just makes it better.";
             CatalogApp self = hubCatalogEntry();
             if (self != null && self.versionCode == current
                     && !self.whatsNew.isEmpty()) {
                 body = self.whatsNew;
             }
-            showDialog(new AlertDialog.Builder(this)
-                    .setTitle("What's new in CJ Hub " + info.versionName)
-                    .setView(dialogBody(body))
-                    .setPositiveButton("Nice", (d, w) -> prefs.edit()
-                            .putLong(CatalogStore.KEY_LAST_SEEN_VERSION, current).apply())
-                    .setOnCancelListener(d -> prefs.edit()
-                            .putLong(CatalogStore.KEY_LAST_SEEN_VERSION, current).apply())
-                    );
+            Runnable markSeen = () -> prefs.edit()
+                    .putLong(CatalogStore.KEY_LAST_SEEN_VERSION, current).apply();
+            CjDialog.showMessage(this,
+                    "What's new in CJ Hub " + info.versionName,
+                    body, markSeen, null,
+                    new CjDialog.Button("Nice",
+                            CjDialog.Style.PRIMARY, markSeen));
         } catch (Throwable ignored) { }
     }
 
@@ -438,15 +403,11 @@ public class MainActivity extends Activity {
         }
         sb.append(StartGuide.GUIDE_TEXT).append("\n\n")
                 .append(StartGuide.HELP_TEXT);
-        ScrollView scroll = dialogScroll();
-        TextView body = text(sb.toString(), 15, false, R.attr.appInk);
-        body.setPadding(dp(22), dp(10), dp(22), dp(10));
-        scroll.addView(body);
-        showDialog(new AlertDialog.Builder(this)
-                .setTitle(app == null ? "Help" : "Help \u00B7 " + app.name)
-                .setView(scroll)
-                .setPositiveButton("Got it", null)
-                );
+        CjDialog.showMessage(this,
+                app == null ? "Help" : "Help \u00B7 " + app.name,
+                sb.toString(),
+                new CjDialog.Button("Got it",
+                        CjDialog.Style.PRIMARY, null));
     }
 
     private Button helpButton(CatalogApp app) {
@@ -2746,7 +2707,7 @@ public class MainActivity extends Activity {
 
     private String ownVersion() {
         PackageInfo info = installedInfo(getPackageName());
-        return info != null ? info.versionName : "0.21";
+        return info != null ? info.versionName : "0.22";
     }
 
     /** The SHA-256 fingerprint of a file, lowercase hex — the
